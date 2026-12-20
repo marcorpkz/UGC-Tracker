@@ -51,7 +51,7 @@ SEMI = "Segoe UI Semibold"
 MONO = "Consolas"
 
 APP_NAME = "UGC Tracker 45s"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 APP_ID = "45s.UGCTracker"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -74,6 +74,8 @@ USER_TX_URL = "https://economy.roblox.com/v2/users/{id}/transactions"
 GROUP_TX_URL = "https://economy.roblox.com/v2/groups/{id}/transactions"
 USER_SUMMARY_URL = "https://economy.roblox.com/v2/users/{id}/revenue/summary/{tf}"
 GROUP_SUMMARY_URL = "https://economy.roblox.com/v2/groups/{id}/revenue/summary/{tf}"
+USER_CURRENCY_URL = "https://economy.roblox.com/v1/user/currency"
+GROUP_CURRENCY_URL = "https://economy.roblox.com/v1/groups/{id}/currency"
 THUMB_URL = "https://thumbnails.roblox.com/v1/assets"
 ASSET_DETAILS_URL = "https://economy.roblox.com/v2/assets/{id}/details"
 
@@ -248,6 +250,16 @@ STRINGS = {
         "top_empty": "Nenhuma venda ainda neste período",
         "col_sales": "vendas",
         "loading_item": "carregando…",
+        "kpi_balance": "Saldo (Robux)",
+        "funds_note": "saldo disponível",
+        "top_selling": "Item mais vendido",
+        "top_grossing": "Item que mais faturou",
+        "item_col": "Item",
+        "col_type": "Tipo",
+        "col_category": "Categoria",
+        "col_created": "Criado",
+        "col_sales_h": "Vendas",
+        "col_revenue_h": "Receita",
         "total": "Total",
         "other": "Outros",
 
@@ -347,6 +359,16 @@ STRINGS = {
         "top_empty": "No sales yet in this period",
         "col_sales": "sales",
         "loading_item": "loading…",
+        "kpi_balance": "Balance (Robux)",
+        "funds_note": "available balance",
+        "top_selling": "Top Selling Item",
+        "top_grossing": "Top Grossing Item",
+        "item_col": "Item",
+        "col_type": "Type",
+        "col_category": "Category",
+        "col_created": "Created",
+        "col_sales_h": "Sales",
+        "col_revenue_h": "Revenue",
         "total": "Total",
         "other": "Others",
 
@@ -526,6 +548,24 @@ def fetch_pending(cookie, owner_type, owner_id):
         data = r.json()
         if isinstance(data, dict) and data.get("pendingRobux") is not None:
             return int(data.get("pendingRobux") or 0)
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
+def fetch_balance(cookie, owner_type, owner_id):
+    # Saldo disponível ("Community Funds" do grupo, ou o saldo da conta).
+    s = roblox_session(cookie)
+    url = GROUP_CURRENCY_URL.format(id=owner_id) if owner_type == "group" \
+        else USER_CURRENCY_URL
+    try:
+        r = s.get(url, timeout=15)
+        if r.status_code in (401, 403, 404):
+            return None
+        r.raise_for_status()
+        d = r.json()
+        if isinstance(d, dict) and d.get("robux") is not None:
+            return int(d.get("robux") or 0)
     except (requests.RequestException, ValueError):
         return None
     return None
@@ -718,7 +758,8 @@ def worker_fetch(cookie, owner_type, owner_id):
     try:
         records = fetch_transactions(cookie, owner_type, owner_id)
         pending = fetch_pending(cookie, owner_type, owner_id)
-        events.put(("data_ok", records, pending))
+        balance = fetch_balance(cookie, owner_type, owner_id)
+        events.put(("data_ok", records, pending, balance))
     except PermissionError as e:
         events.put(("data_fail", tr("err_group") if str(e) == "group" else tr("err_cookie")))
     except requests.RequestException:
@@ -909,8 +950,8 @@ def delta_pct(cur, prev):
 
 # ============================ posição da janela ==============================
 
-DEFAULT_W, DEFAULT_H = 1360, 860
-MIN_W, MIN_H = 1180, 760
+DEFAULT_W, DEFAULT_H = 1620, 1040
+MIN_W, MIN_H = 1300, 840
 
 
 def monitor_rects():
@@ -991,9 +1032,11 @@ state = {
     "period": "today",
     "last_updated": None,
     "pending_balance": None,
+    "balance": None,
 }
 chart_model = {}
 kpi_vals = {}
+highlight_refs = {}
 toast_stack = []
 
 
@@ -1065,10 +1108,10 @@ update_btn = ctk.CTkButton(
 # --------------------------------- conteúdo ----------------------------------
 
 content = ctk.CTkFrame(app, fg_color="transparent")
-content.grid(row=1, column=0, sticky="nsew", padx=22, pady=(18, 10))
+content.grid(row=1, column=0, sticky="nsew", padx=26, pady=(16, 8))
 content.grid_columnconfigure(0, weight=1)
-content.grid_rowconfigure(2, weight=3)
-content.grid_rowconfigure(3, weight=4)
+content.grid_rowconfigure(3, weight=4)   # gráfico
+content.grid_rowconfigure(4, weight=5)   # tabela + feed
 
 # linha de controle (período + status)
 control = ctk.CTkFrame(content, fg_color="transparent")
@@ -1089,34 +1132,66 @@ status_label = ctk.CTkLabel(control, text=tr("updated_at", t=tr("never")),
 status_label.grid(row=0, column=1, sticky="e")
 
 # ---- KPIs ----
+KPI_DEFS = [
+    ("balance", "kpi_balance", True, "funds_note"),
+    ("pending", "kpi_pending", False, "net_note"),
+    ("revenue", "kpi_revenue", False, None),
+    ("sales", "kpi_sales", False, None),
+    ("items", "kpi_items", False, None),
+]
 kpi_row = ctk.CTkFrame(content, fg_color="transparent")
-kpi_row.grid(row=1, column=0, sticky="ew", pady=(16, 0))
-for i in range(4):
+kpi_row.grid(row=1, column=0, sticky="ew", pady=(14, 0))
+for i in range(len(KPI_DEFS)):
     kpi_row.grid_columnconfigure(i, weight=1, uniform="kpi")
 
 
 def make_kpi(col, key, cap, accent=False, note=None):
     cardf = surface(kpi_row)
-    cardf.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 14, 0))
+    cardf.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 12, 0))
     cardf.grid_columnconfigure(0, weight=1)
-    label_cap(cardf, cap).grid(row=0, column=0, sticky="w", padx=20, pady=(18, 0))
+    label_cap(cardf, cap).grid(row=0, column=0, sticky="w", padx=18, pady=(16, 0))
     value = ctk.CTkLabel(cardf, text="—", text_color=ACCENT if accent else TXT,
-                         font=font(34, "bold", SEMI), anchor="w")
-    value.grid(row=1, column=0, sticky="w", padx=20, pady=(2, 0))
+                         font=font(30, "bold", SEMI), anchor="w")
+    value.grid(row=1, column=0, sticky="w", padx=18, pady=(2, 0))
     sub = ctk.CTkLabel(cardf, text=note or tr("vs_prev"), text_color=DIM,
                        font=font(11), anchor="w")
-    sub.grid(row=2, column=0, sticky="w", padx=20, pady=(2, 18))
+    sub.grid(row=2, column=0, sticky="w", padx=18, pady=(2, 16))
     kpi_vals[key] = (value, sub)
 
 
-make_kpi(0, "sales", tr("kpi_sales"))
-make_kpi(1, "revenue", tr("kpi_revenue"), accent=True)
-make_kpi(2, "pending", tr("kpi_pending"), note=tr("net_note"))
-make_kpi(3, "items", tr("kpi_items"))
+for _i, (_key, _cap, _acc, _note) in enumerate(KPI_DEFS):
+    make_kpi(_i, _key, tr(_cap), accent=_acc, note=tr(_note) if _note else None)
+
+# ---- destaques (Top Selling / Top Grossing) ----
+highlight_row = ctk.CTkFrame(content, fg_color="transparent")
+highlight_row.grid(row=2, column=0, sticky="ew", pady=(14, 0))
+highlight_row.grid_columnconfigure(0, weight=1, uniform="hl")
+highlight_row.grid_columnconfigure(1, weight=1, uniform="hl")
+
+
+def make_highlight(col, key, cap):
+    cardf = surface(highlight_row)
+    cardf.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 14, 0))
+    cardf.grid_columnconfigure(1, weight=1)
+    holder = ctk.CTkFrame(cardf, fg_color=ELEV, width=60, height=60, corner_radius=13)
+    holder.grid(row=0, column=0, rowspan=3, padx=(16, 14), pady=16)
+    holder.grid_propagate(False)
+    label_cap(cardf, cap).grid(row=0, column=1, sticky="sw", pady=(16, 0))
+    nm = ctk.CTkLabel(cardf, text="—", text_color=TXT, font=font(16, "bold", SEMI),
+                      anchor="w")
+    nm.grid(row=1, column=1, sticky="w")
+    val = ctk.CTkLabel(cardf, text="", text_color=ACCENT, font=font(14, "bold"),
+                       anchor="w")
+    val.grid(row=2, column=1, sticky="nw", pady=(0, 16))
+    highlight_refs[key] = {"holder": holder, "name": nm, "val": val}
+
+
+make_highlight(0, "selling", tr("top_selling"))
+make_highlight(1, "grossing", tr("top_grossing"))
 
 # ---- gráfico ----
 chart_card = surface(content)
-chart_card.grid(row=2, column=0, sticky="nsew", pady=(14, 0))
+chart_card.grid(row=3, column=0, sticky="nsew", pady=(14, 0))
 chart_card.grid_columnconfigure(0, weight=1)
 chart_card.grid_rowconfigure(1, weight=1)
 
@@ -1135,22 +1210,22 @@ chart_canvas.bind("<Configure>", lambda e: draw_chart())
 chart_legend = ctk.CTkFrame(chart_card, fg_color="transparent")
 chart_legend.grid(row=2, column=0, sticky="w", padx=22, pady=(0, 14))
 
-# ---- itens + feed ----
+# ---- tabela de itens + feed ----
 bottom = ctk.CTkFrame(content, fg_color="transparent")
-bottom.grid(row=3, column=0, sticky="nsew", pady=(14, 0))
+bottom.grid(row=4, column=0, sticky="nsew", pady=(14, 0))
 bottom.grid_rowconfigure(0, weight=1)
-bottom.grid_columnconfigure(0, weight=4, uniform="b")
-bottom.grid_columnconfigure(1, weight=5, uniform="b")
+bottom.grid_columnconfigure(0, weight=13, uniform="b")
+bottom.grid_columnconfigure(1, weight=8, uniform="b")
 
-top_card = surface(bottom)
-top_card.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-top_card.grid_columnconfigure(0, weight=1)
-top_card.grid_rowconfigure(1, weight=1)
-ctk.CTkLabel(top_card, text=tr("top_title"), text_color=TXT,
+table_card = surface(bottom)
+table_card.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+table_card.grid_columnconfigure(0, weight=1)
+table_card.grid_rowconfigure(1, weight=1)
+ctk.CTkLabel(table_card, text=tr("top_title"), text_color=TXT,
              font=font(15, "bold", SEMI)).grid(row=0, column=0, sticky="w",
-                                                padx=22, pady=(18, 10))
-top_list = ctk.CTkScrollableFrame(top_card, fg_color="transparent")
-top_list.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 12))
+                                                padx=22, pady=(18, 8))
+top_list = ctk.CTkScrollableFrame(table_card, fg_color="transparent")
+top_list.grid(row=1, column=0, sticky="nsew", padx=(14, 6), pady=(0, 12))
 top_list.grid_columnconfigure(0, weight=1)
 
 feed_card = surface(bottom)
@@ -1209,9 +1284,11 @@ def render():
     if pend is None:
         pend = cur["pending"]
     kpi_vals["pending"][0].configure(text=fmt_int(pend))
+    bal = state["balance"]
+    kpi_vals["balance"][0].configure(text=fmt_int(bal) if bal is not None else "—")
     kpi_vals["items"][0].configure(text=fmt_int(cur["items"]))
     kpi_vals["items"][1].configure(text=tr("vs_prev"), text_color=DIM)
-    set_delta_items(top)
+    update_highlights(top)
     render_top(top)
     render_feed()
     build_chart_data()
@@ -1219,8 +1296,30 @@ def render():
     draw_chart()
 
 
-def set_delta_items(top):
-    pass
+def update_highlights(top):
+    sell = max(top, key=lambda kv: (kv[1]["sales"], kv[1]["revenue"])) if top else None
+    gross = top[0] if top else None  # top já vem ordenado por receita
+    ids = _id_by_name()
+    specs = [("selling", sell, lambda v: f"{fmt_int(v['sales'])} {tr('col_sales')}"),
+             ("grossing", gross, lambda v: f"{ROBUX} {fmt_int(v['revenue'])}")]
+    for key, item, valfn in specs:
+        ref = highlight_refs[key]
+        for w in ref["holder"].winfo_children():
+            w.destroy()
+        if not item:
+            ref["name"].configure(text="—")
+            ref["val"].configure(text="")
+            continue
+        name, v = item
+        img = get_thumb(ids.get(name), 58, 12)
+        if img is not None:
+            ctk.CTkLabel(ref["holder"], text="", image=img).place(
+                relx=0.5, rely=0.5, anchor="center")
+        else:
+            ctk.CTkLabel(ref["holder"], text=ROBUX, text_color=FAINT,
+                         font=font(22)).place(relx=0.5, rely=0.5, anchor="center")
+        ref["name"].configure(text=name)
+        ref["val"].configure(text=valfn(v))
 
 
 def thumb_widget(parent, item_id, size, radius=10):
@@ -1252,6 +1351,32 @@ def _delta_bits(pct):
     return f"{arrow}{abs(pct):.0f}%", (POS if pct >= 0 else NEG)
 
 
+# larguras fixas das colunas da tabela (compartilhadas pelo cabeçalho e linhas)
+TCOL_THUMB, TCOL_TYPE, TCOL_CAT = 54, 86, 136
+TCOL_CREATED, TCOL_SALES, TCOL_REV = 92, 104, 118
+
+
+def _cfg_table_cols(frame):
+    frame.grid_columnconfigure(0, weight=0, minsize=TCOL_THUMB)
+    frame.grid_columnconfigure(1, weight=1, minsize=120)
+    frame.grid_columnconfigure(2, weight=0, minsize=TCOL_TYPE)
+    frame.grid_columnconfigure(3, weight=0, minsize=TCOL_CAT)
+    frame.grid_columnconfigure(4, weight=0, minsize=TCOL_CREATED)
+    frame.grid_columnconfigure(5, weight=0, minsize=TCOL_SALES)
+    frame.grid_columnconfigure(6, weight=0, minsize=TCOL_REV)
+
+
+def _metric_cell(parent, col, value_text, pct, value_color):
+    cell = ctk.CTkFrame(parent, fg_color="transparent")
+    cell.grid(row=0, column=col, sticky="e", padx=(4, 10))
+    dtxt, dcol = _delta_bits(pct)
+    if dtxt:
+        ctk.CTkLabel(cell, text=dtxt, text_color=dcol,
+                     font=font(10, "bold")).pack(side="left", padx=(0, 5))
+    ctk.CTkLabel(cell, text=value_text, text_color=value_color,
+                 font=font(12, "bold")).pack(side="left")
+
+
 def render_top(top):
     for w in top_list.winfo_children():
         w.destroy()
@@ -1260,43 +1385,38 @@ def render_top(top):
                      font=font(12)).grid(row=0, column=0, pady=30, padx=12)
         return
     ids = _id_by_name()
+
+    head = ctk.CTkFrame(top_list, fg_color="transparent")
+    head.grid(row=0, column=0, sticky="ew", padx=6, pady=(0, 2))
+    _cfg_table_cols(head)
+    heads = [(1, tr("item_col"), "w"), (2, tr("col_type"), "w"),
+             (3, tr("col_category"), "w"), (4, tr("col_created"), "w"),
+             (5, tr("col_sales_h"), "e"), (6, tr("col_revenue_h"), "e")]
+    for col, txt, anc in heads:
+        ctk.CTkLabel(head, text=txt.upper(), text_color=DIM, font=font(10, "bold"),
+                     anchor="w" if anc == "w" else "e").grid(
+            row=0, column=col, sticky=anc, padx=(0 if anc == "w" else 4,
+                                                 10 if anc == "e" else 6))
+
     for i, (name, v) in enumerate(top[:12]):
-        rowf = ctk.CTkFrame(top_list, fg_color=SURFACE_2, corner_radius=12)
-        rowf.grid(row=i, column=0, sticky="ew", padx=8, pady=4)
-        rowf.grid_columnconfigure(2, weight=1)
-        ctk.CTkLabel(rowf, text=str(i + 1), text_color=DIM if i > 2 else ACCENT,
-                     font=font(13, "bold"), width=20).grid(
-            row=0, column=0, rowspan=2, padx=(12, 2), pady=10)
-        thumb_widget(rowf, ids.get(name), 46, 11).grid(
-            row=0, column=1, rowspan=2, padx=(4, 12), pady=10)
-
-        ctk.CTkLabel(rowf, text=name, text_color=TXT, font=font(13, "bold"),
-                     anchor="w").grid(row=0, column=2, sticky="w", pady=(11, 0))
+        rowf = ctk.CTkFrame(top_list, fg_color=SURFACE_2, corner_radius=10)
+        rowf.grid(row=i + 1, column=0, sticky="ew", padx=6, pady=3)
+        _cfg_table_cols(rowf)
         det = _details.get(str(ids.get(name)), {})
-        bits = [b for b in (det.get("type"), det.get("category"),
-                            fmt_created(det.get("created"))) if b]
-        sub = "  ·  ".join(bits) if bits else tr("loading_item")
-        ctk.CTkLabel(rowf, text=sub, text_color=DIM, font=font(10),
-                     anchor="w").grid(row=1, column=2, sticky="w", pady=(0, 11))
-
-        metrics = ctk.CTkFrame(rowf, fg_color="transparent")
-        metrics.grid(row=0, column=3, rowspan=2, sticky="e", padx=(6, 14))
-        rev = ctk.CTkFrame(metrics, fg_color="transparent")
-        rev.pack(anchor="e", pady=(1, 0))
-        dtxt, dcol = _delta_bits(v.get("d_revenue"))
-        if dtxt:
-            ctk.CTkLabel(rev, text=dtxt, text_color=dcol,
-                         font=font(10, "bold")).pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(rev, text=f"{ROBUX} {fmt_int(v['revenue'])}", text_color=ACCENT,
-                     font=font(13, "bold")).pack(side="left")
-        sal = ctk.CTkFrame(metrics, fg_color="transparent")
-        sal.pack(anchor="e", pady=(2, 1))
-        stxt, scol = _delta_bits(v.get("d_sales"))
-        if stxt:
-            ctk.CTkLabel(sal, text=stxt, text_color=scol,
-                         font=font(10, "bold")).pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(sal, text=f"{fmt_int(v['sales'])} {tr('col_sales')}",
-                     text_color=DIM, font=font(11)).pack(side="left")
+        thumb_widget(rowf, ids.get(name), 40, 9).grid(
+            row=0, column=0, padx=(8, 0), pady=7)
+        ctk.CTkLabel(rowf, text=name, text_color=TXT, font=font(12, "bold"),
+                     anchor="w").grid(row=0, column=1, sticky="w", padx=(10, 6))
+        ctk.CTkLabel(rowf, text=det.get("type") or "—", text_color=TXT2,
+                     font=font(11), anchor="w").grid(row=0, column=2, sticky="w")
+        ctk.CTkLabel(rowf, text=det.get("category") or "—", text_color=TXT2,
+                     font=font(11), anchor="w").grid(row=0, column=3, sticky="w")
+        ctk.CTkLabel(rowf, text=fmt_created(det.get("created")) or "—",
+                     text_color=TXT2, font=font(11), anchor="w").grid(
+            row=0, column=4, sticky="w")
+        _metric_cell(rowf, 5, fmt_int(v["sales"]), v.get("d_sales"), TXT)
+        _metric_cell(rowf, 6, f"{ROBUX} {fmt_int(v['revenue'])}",
+                     v.get("d_revenue"), ACCENT)
 
 
 def render_feed():
@@ -1450,6 +1570,13 @@ def draw_chart():
         if len(flat) >= 4:
             c.create_line(*flat, fill=color, width=3 if is_total else 2,
                           capstyle="round", joinstyle="round")
+        # marcadores em cada ponto (como no painel do Roblox)
+        r = 4 if is_total else 3
+        for (mx, my), val in zip(pts, vals):
+            if val <= 0 and not is_total:
+                continue
+            c.create_oval(mx - r, my - r, mx + r, my + r,
+                          fill=color, outline=SURFACE, width=1)
         if is_total:
             lx, ly = pts[-1]
             c.create_oval(lx - 5, ly - 5, lx + 5, ly + 5, fill=SURFACE,
@@ -1742,6 +1869,7 @@ def open_settings():
         state["user"] = None
         state["records"] = []
         state["pending_balance"] = None
+        state["balance"] = None
         config["cookie_enc"] = ""
         save_config()
         account_chip.configure(text=tr("not_connected"), text_color=TXT2)
@@ -1882,6 +2010,8 @@ def pump():
             records = ev[1]
             if len(ev) > 2:
                 state["pending_balance"] = ev[2]
+            if len(ev) > 3:
+                state["balance"] = ev[3]
             prev_ids = {r["id"] for r in state["records"]}
             state["records"] = records
             state["last_updated"] = datetime.now()
