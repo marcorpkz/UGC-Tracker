@@ -1,114 +1,117 @@
 # Tutorial — UGC Tracker 45s
 
-Guia completo para acompanhar as vendas dos seus itens UGC do Roblox em tempo real.
+A complete guide to tracking your Roblox UGC item sales in real time.
 
 ---
 
-## 1. O que é
+## 1. What it is
 
-O painel do Roblox só atualiza as vendas **uma vez por dia**. O UGC Tracker lê o seu
-próprio histórico de vendas e mostra **quando você quiser**, com gráfico, ranking de itens
-e aviso a cada venda nova.
+The Roblox dashboard only refreshes item sales **once a day**. UGC Tracker reads your own
+sales history and shows it **whenever you want**, with charts, item thumbnails, a top-items
+ranking and an alert on every new sale.
 
-## 2. Abrir o app
+## 2. Open the app
 
-Baixe o `UGC Tracker 45s.exe` na página de [Releases](https://github.com/marcorpkz/UGC-Tracker/releases)
-e abra. Não precisa instalar nada.
+Download `UGC Tracker 45s.exe` from the [Releases](https://github.com/marcorpkz/UGC-Tracker/releases)
+page and open it. No install needed. (Or use the `UGC Tracker 45s Setup.exe` installer, which
+adds a Desktop shortcut and an uninstaller.)
 
-Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações →
-Executar assim mesmo**. O aviso é por o `.exe` não ter assinatura digital (comum em apps
-feitos com PyInstaller); o código está todo no GitHub.
+If Windows shows "Windows protected your PC", click **More info → Run anyway**. The warning is
+because the `.exe` isn't code-signed (common for apps built with PyInstaller); the full source
+code is on GitHub.
 
-## 3. Conectar a conta
+## 3. Connect your account
 
-Na primeira vez, clique em **Conectar conta** e informe o código de sessão da sua conta
-(o cookie `.ROBLOSECURITY`). Esse código é o que prova que você está logado — por isso só
-ele consegue ler as **suas** vendas.
+The first time, click **Connect account** and enter your account's session code (the
+`.ROBLOSECURITY` cookie). That code is what proves you're logged in — it's the only thing that
+can read **your** sales.
 
-Como pegar:
+How to get it:
 
-1. Abra o **roblox.com** no navegador, logado na conta dos seus itens.
-2. Aperte **F12** (Ferramentas de Desenvolvedor).
-3. Vá em **Application** → **Cookies** → `https://www.roblox.com`.
-4. Copie o **valor** do cookie **`.ROBLOSECURITY`** (o texto longo).
-5. Cole no app e clique em **Conectar**.
+1. Open **roblox.com** in your browser, logged in to the account that owns the items.
+2. Press **F12** (Developer Tools).
+3. Go to **Application** → **Cookies** → `https://www.roblox.com`.
+4. Copy the **value** of the **`.ROBLOSECURITY`** cookie (the long text).
+5. Paste it in the app and click **Connect**.
 
-> 🔒 **Segurança.** Esse código dá acesso à sua conta. O app guarda ele **só no seu
-> computador**, criptografado pela proteção do Windows, e usa só para ler as suas vendas no
-> site do Roblox. Ele **nunca** é enviado para mim nem para ninguém. **Não cole esse código
-> em nenhum outro site ou programa** e não mande para ninguém. Se desconfiar, troque sua
-> senha no Roblox — isso invalida o código na hora.
+> 🔒 **Security.** This code grants access to your account. The app stores it **only on your
+> computer**, encrypted by Windows protection, and uses it only to read your sales on the Roblox
+> site. It is **never** sent to me or to anyone. **Don't paste this code into any other site or
+> program** and don't send it to anyone. If in doubt, change your Roblox password — that
+> invalidates the code immediately.
 
-## 4. O painel
+## 4. The dashboard
 
-- **Vendas** — quantas vendas no período.
-- **Receita (Robux)** — o quanto você recebeu, **líquido** (já sem a taxa do Roblox).
-- **A liberar** — Robux de vendas que o Roblox ainda está segurando (liberam em alguns dias).
-- **Itens vendidos** — quantos itens diferentes venderam.
+- **Sales** — how many sales in the period.
+- **Revenue (Robux)** — what you earned, **net** (already after Roblox's fee).
+- **Pending** — Robux from sales that Roblox is still holding (released after a few days). This
+  is your real pending balance, the same number shown on Roblox's Revenue summary.
+- **Items sold** — how many different items sold.
 
-Embaixo de cada número, a comparação com o período anterior (verde = subiu, vermelho = caiu).
+Under each number, the comparison with the previous period (green = up, red = down).
 
-- **Receita por dia** — o gráfico da tendência dos últimos 14 dias.
-- **Itens mais vendidos** — ranking por receita, com a barra e a quantidade de vendas.
-- **Vendas recentes** — cada venda com item, comprador, horário e, se for o caso, a marca
-  **a liberar**.
+- **Daily revenue** — a multi-series chart: the total line plus your top items, day by day, for
+  the last 14 days. The legend below shows which color is which item.
+- **Top items** — ranked by revenue, each with the item thumbnail, a bar and the sales count.
+- **Recent sales** — every sale with the item thumbnail, buyer, time and, when it applies, the
+  **pending** mark.
 
-## 5. Períodos
+## 5. Periods
 
-Os botões **Hoje · 7 dias · 30 dias** mudam os números e o ranking. Trocar o período é
-instantâneo (não busca de novo). "Hoje" conta desde a meia-noite, então de madrugada ele
-começa quase zerado — isso é normal.
+The **Today · 7 days · 30 days** buttons change the numbers and the ranking. Switching the
+period is instant (it doesn't re-fetch). "Today" counts from midnight, so late at night it
+starts almost empty — that's normal.
 
-## 6. Atualização automática
+## 6. Auto-refresh
 
-Em **Ajustes → Atualizar sozinho**, o app checa as vendas de tempos em tempos (padrão: a
-cada 5 minutos). Você também pode clicar em **Atualizar** a qualquer momento. Deixe o app
-aberto (pode minimizar) para acompanhar ao vivo.
+Under **Settings → Auto-refresh**, the app checks for sales from time to time (default: every
+5 minutes). You can also click **Refresh** at any moment. Keep the app open (you can minimize
+it) to follow sales live.
 
-## 7. Avisos de venda
+## 7. Sale alerts
 
-A cada venda nova, o app pode:
+On every new sale, the app can:
 
-- mostrar um **aviso na tela** (canto inferior);
-- tocar um **som**;
-- mandar uma mensagem no seu **webhook do Discord**.
+- show an **on-screen toast** (bottom corner);
+- play a **sound**;
+- send a message to your **Discord webhook**.
 
-Para o webhook: crie um webhook no seu servidor (Configurações do canal → Integrações →
-Webhooks), cole o link em **Ajustes → Webhook do Discord** e clique em **Testar**.
+For the webhook: create a webhook in your server (Channel settings → Integrations → Webhooks),
+paste the link into **Settings → Discord webhook** and click **Test**.
 
-## 8. Conta ou grupo
+## 8. Account or group
 
-Se os itens estão na **sua conta**, deixe em **Minha conta** (padrão). Se estão num
-**grupo**, vá em **Ajustes → Origem das vendas → Grupo**, coloque o **ID do grupo** (o número
-no link do grupo) e use uma conta que tenha permissão de ver as finanças dele.
+If the items are on **your account**, leave it on **My account** (default). If they're in a
+**group**, go to **Settings → Sales source → Group**, enter the **group ID** (the number in the
+group link) and use an account with permission to see its finances.
 
-## 9. Exportar CSV
+## 9. Export CSV
 
-Em **Vendas recentes → Exportar CSV**, você salva as vendas do período buscado em uma
-planilha (data, item, Robux, comprador, se está a liberar).
+Under **Recent sales → Export CSV**, you save the fetched period's sales into a spreadsheet
+(date, item, Robux, buyer, whether it's pending).
 
-## 10. Em qual monitor o app abre
+## 10. Which monitor the app opens on
 
-O app abre no monitor de cima (quando você tem mais de um) e **lembra onde você deixou**:
-mova a janela para onde quiser e feche; da próxima vez ele volta no mesmo lugar.
+The app opens on the top monitor (when you have more than one) and **remembers where you left
+it**: move the window wherever you want and close it; next time it comes back to the same spot.
 
-## 11. Problemas comuns
+## 11. Common problems
 
-- **"Código inválido ou expirado"** — você saiu da conta ou trocou a senha. Pegue o
-  `.ROBLOSECURITY` de novo (seção 3) e conecte outra vez.
-- **"Esta conta não tem permissão para ver as finanças do grupo"** — use uma conta com
-  permissão de finanças no grupo, ou confira o ID do grupo nos ajustes.
-- **"Sem conexão com o Roblox"** — verifique a internet. Se insistir, o Roblox pode estar
-  limitando as consultas; espere um pouco e clique em Atualizar.
-- **Vendas antigas não aparecem** — o app mostra os últimos ~30 dias. Para histórico
-  completo, use o Creator Dashboard do Roblox.
+- **"Invalid or expired code"** — you logged out or changed your password. Get the
+  `.ROBLOSECURITY` again (section 3) and connect once more.
+- **"This account can't see the group's finances"** — use an account with finance permission in
+  the group, or check the group ID in settings.
+- **"No connection to Roblox"** — check your internet. If it persists, Roblox may be rate-limiting
+  the requests; wait a bit and click Refresh.
+- **Old sales don't show up** — the app shows about the last 30 days. For the full history, use
+  Roblox's Creator Dashboard.
 
-## 12. Privacidade
+## 12. Privacy
 
-Tudo fica no seu computador: o código da conta (criptografado) e as configurações, no
-`config.json` ao lado do `.exe`. O app só conversa com o site oficial do Roblox e, se você
-configurar, com o seu webhook do Discord. Nada é enviado para mais ninguém.
+Everything stays on your computer: the account code (encrypted) and the settings, in
+`config.json` next to the `.exe`. The app only talks to the official Roblox site and, if you set
+one up, to your Discord webhook. Nothing is sent to anyone else.
 
 ---
 
-Feito por **45s** · [@desnorte](https://www.roblox.com/users/10941553896/profile)
+Made by **45s** · [@desnorte](https://www.roblox.com/users/10941553896/profile)

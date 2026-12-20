@@ -4,77 +4,80 @@
 
 # UGC Tracker 45s
 
-**Acompanhe as vendas dos seus itens UGC do Roblox em tempo real.**
+**Track your Roblox UGC item sales in real time.**
 by 45s · [@desnorte](https://www.roblox.com/users/10941553896/profile)
 
-[⬇ Baixar para Windows](https://github.com/marcorpkz/UGC-Tracker/releases) · [📖 Tutorial](TUTORIAL.md) · [🔌 Como conectar](#como-conectar)
+[⬇ Download for Windows](https://github.com/marcorpkz/UGC-Tracker/releases) · [📖 Tutorial](TUTORIAL.md) · [🔌 How to connect](#how-to-connect) · [🇧🇷 Português](#português)
 
 </div>
 
 ---
 
-O painel do Roblox só atualiza as vendas uma vez por dia. O **UGC Tracker 45s** lê o
-seu próprio histórico de vendas direto do Roblox e mostra tudo **na hora que você quiser**,
-com gráfico, ranking de itens e aviso a cada venda nova.
+The Roblox dashboard only refreshes item sales **once a day**. **UGC Tracker 45s** reads
+your own sales history straight from Roblox and shows everything **whenever you want**, with
+charts, item thumbnails, a top-items ranking and an alert on every new sale.
 
-## Recursos
+## Features
 
-- **Atualização quando você quiser** — botão de atualizar e atualização automática a cada X minutos.
-- **Indicadores do período** — vendas, receita líquida (Robux), valor a liberar e itens vendidos, com comparação com o período anterior. Alterne entre **Hoje**, **7 dias** e **30 dias**.
-- **Gráfico de receita por dia** — a tendência dos últimos 14 dias.
-- **Itens mais vendidos** — ranking por receita, com quantidade de vendas.
-- **Vendas recentes** — feed com item, comprador, horário e se está a liberar.
-- **Avisos a cada venda** — aviso na tela, som e, se quiser, mensagem no seu **webhook do Discord**.
-- **Conta ou grupo** — lê as vendas da sua conta ou de um grupo em que você tem acesso às finanças.
-- **Exportar CSV** — leve suas vendas para uma planilha.
-- **Português e inglês.**
+- **Refresh whenever you want** — a refresh button plus auto-refresh every X minutes.
+- **Period KPIs** — sales, net revenue (Robux), pending balance and items sold, each compared
+  to the previous period. Switch between **Today**, **7 days** and **30 days**.
+- **Daily revenue chart** — a multi-series chart with the total plus your top items, day by day.
+- **Top items** — ranked by revenue, with the item thumbnail, a bar and the sales count.
+- **Recent sales** — a live feed with the item thumbnail, buyer, time and whether it's pending.
+- **Real pending balance** — the "Pending Robux" value straight from your Revenue summary, the
+  same number Roblox shows.
+- **Sale alerts** — an on-screen toast, a sound and, if you want, a message to your
+  **Discord webhook**.
+- **Account or group** — reads sales from your account or from a group whose finances you can see.
+- **Export CSV** — take your sales into a spreadsheet.
+- **Auto-update** — the app tells you when a new version is out and updates itself in one click.
+- **English and Portuguese.**
 
-## Como funciona
+## How it works
 
-O Roblox não tem uma API pública que mostre as vendas de UGC em tempo real. A contagem
-pública dos itens foi escondida e costuma vir zerada ou atrasada. Os dados confiáveis são os
-do **seu próprio histórico de transações** — o mesmo que aparece em
-*Robux → Minhas transações → Vendas*, que só você vê quando está logado.
+Roblox has no public API that shows UGC sales in real time. The public sale counts are hidden
+and usually come back zeroed or delayed. The reliable data is your **own transaction history** —
+the same one under *Robux → My Transactions → Sales*, which only you can see while logged in.
 
-Por isso o app usa o código de sessão da **sua** conta (o cookie `.ROBLOSECURITY`) para
-ler **as suas próprias vendas**. Esse código:
+That's why the app uses **your** account session code (the `.ROBLOSECURITY` cookie) to read
+**your own sales**. That code:
 
-- é colado por você uma única vez;
-- fica guardado **só neste computador**, criptografado pela proteção do Windows (DPAPI);
-- é usado apenas para ler as suas transações no site oficial do Roblox (`economy.roblox.com`);
-- **nunca** é enviado para mim, para o 45s nem para nenhum outro servidor.
+- is pasted by you a single time;
+- is stored **only on this computer**, encrypted by Windows protection (DPAPI);
+- is used only to read your transactions on the official Roblox site (`economy.roblox.com`);
+- is **never** sent to me, to 45s or to any other server.
 
-> ⚠️ **Nunca compartilhe o seu `.ROBLOSECURITY` com ninguém.** Ele dá acesso à sua conta.
-> O app guarda só no seu PC. Se desconfiar, troque sua senha no Roblox (isso invalida o código).
+> ⚠️ **Never share your `.ROBLOSECURITY` with anyone.** It grants access to your account. The
+> app keeps it on your PC only. If in doubt, change your Roblox password (that invalidates the code).
 
-## Como conectar
+## How to connect
 
-1. Abra o **[roblox.com](https://www.roblox.com)** no navegador e faça login na conta dos seus itens.
-2. Aperte **F12** para abrir as Ferramentas de Desenvolvedor.
-3. Vá na aba **Application** (ou *Aplicativo*) → **Cookies** → `https://www.roblox.com`.
-4. Encontre o cookie **`.ROBLOSECURITY`** e copie o **valor** inteiro dele.
-5. No app, clique em **Conectar conta**, cole o valor e clique em **Conectar**.
+1. Open **[roblox.com](https://www.roblox.com)** in your browser and log in to the account that owns the items.
+2. Press **F12** to open the Developer Tools.
+3. Go to the **Application** tab → **Cookies** → `https://www.roblox.com`.
+4. Find the **`.ROBLOSECURITY`** cookie and copy its whole **value**.
+5. In the app, click **Connect account**, paste the value and click **Connect**.
 
-Pronto. O app vai mostrar as suas vendas e atualizar sozinho. Se o código expirar (ao sair
-da conta ou trocar a senha), é só conectar de novo.
+That's it. The app will show your sales and keep refreshing on its own. If the code expires
+(when you log out or change your password), just connect again.
 
-> Se os itens estão em um **grupo**, vá em **Ajustes → Origem das vendas → Grupo**, informe o
-> **ID do grupo** e use uma conta que tenha permissão de ver as finanças do grupo.
+> If your items live in a **group**, go to **Settings → Sales source → Group**, enter the
+> **group ID** and use an account with permission to see the group's finances.
 
-## Baixar
+## Download
 
-Vá em **[Releases](https://github.com/marcorpkz/UGC-Tracker/releases)**. Há duas opções:
+Go to **[Releases](https://github.com/marcorpkz/UGC-Tracker/releases)**. There are two options:
 
-- **`UGC Tracker 45s Setup.exe`** (recomendado) — instalador: cria a pasta do programa, um
-  atalho na área de trabalho e no menu Iniciar, e um desinstalador (aparece em
-  *Adicionar/remover programas*). Instala só para o seu usuário, sem precisar de admin.
-- **`UGC Tracker 45s.exe`** — versão portátil: abre direto, sem instalar.
+- **`UGC Tracker 45s Setup.exe`** (recommended) — installer: creates the program folder, a
+  Desktop and Start Menu shortcut, and an uninstaller (it shows up in *Add/remove programs*).
+  Installs per-user, no admin needed.
+- **`UGC Tracker 45s.exe`** — portable version: runs directly, no install.
 
-O Windows pode avisar sobre o `.exe` por ele não ter assinatura digital — é comum em apps
-feitos com PyInstaller. Clique em **Mais informações → Executar assim mesmo**. O código
-completo está neste repositório.
+Windows may warn about the `.exe` because it isn't code-signed — this is common for apps built
+with PyInstaller. Click **More info → Run anyway**. The full source code is in this repository.
 
-## Rodar pelo código
+## Run from source
 
 ```bash
 git clone https://github.com/marcorpkz/UGC-Tracker.git
@@ -83,14 +86,61 @@ pip install -r requirements.txt
 python ugc_tracker.py
 ```
 
-Para gerar o `.exe`: `pip install pyinstaller` e rode `build.bat` (o arquivo sai em `dist/`).
+To build the `.exe`: `pip install pyinstaller` and run `build.bat` (the file lands in `dist/`).
 
-## Aviso
+## Disclaimer
 
-Ferramenta não oficial, sem relação com a Roblox Corporation. As rotas usadas não são
-documentadas oficialmente e podem mudar. Use com a sua própria conta e respeite os
-Termos de Uso do Roblox.
+Unofficial tool, not affiliated with Roblox Corporation. The endpoints it uses are not
+officially documented and may change. Use it with your own account and respect the Roblox
+Terms of Use.
 
-## Licença
+## License
 
 MIT · © 2026 45s
+
+---
+
+## Português
+
+**UGC Tracker 45s** acompanha as vendas dos seus itens UGC do Roblox em tempo real.
+
+**[⬇ Baixar para Windows](https://github.com/marcorpkz/UGC-Tracker/releases)** · **[📖 Tutorial (em inglês)](TUTORIAL.md)**
+
+O painel do Roblox só atualiza as vendas uma vez por dia. Este app lê o seu próprio histórico
+de vendas direto do Roblox e mostra tudo **na hora que você quiser**, com gráfico, imagens dos
+itens, ranking e aviso a cada venda nova.
+
+### Recursos
+
+- **Atualiza quando você quiser** — botão de atualizar e atualização automática a cada X minutos.
+- **Indicadores do período** — vendas, receita líquida (Robux), saldo a liberar e itens vendidos,
+  comparando com o período anterior. Alterne entre **Hoje**, **7 dias** e **30 dias**.
+- **Gráfico de receita por dia** — multi-série: o total e os seus itens mais vendidos, dia a dia.
+- **Itens mais vendidos** — ranking por receita, com a imagem do item, barra e nº de vendas.
+- **Vendas recentes** — feed com imagem do item, comprador, horário e se está a liberar.
+- **Saldo a liberar real** — o "Pending Robux" vindo do resumo de receita, igual ao do Roblox.
+- **Avisos a cada venda** — na tela, som e, se quiser, no seu **webhook do Discord**.
+- **Conta ou grupo**, **Exportar CSV**, **auto-update** e **português/inglês**.
+
+### Como conectar
+
+O app usa o código de sessão da **sua** conta (o cookie `.ROBLOSECURITY`) para ler **as suas
+próprias vendas**. Ele fica guardado **só no seu computador**, criptografado pelo Windows, e
+**nunca** é enviado para ninguém. Passo a passo (em inglês) no **[TUTORIAL.md](TUTORIAL.md)**.
+
+1. Abra o **[roblox.com](https://www.roblox.com)** logado na conta dos seus itens e aperte **F12**.
+2. Vá em **Application → Cookies → `https://www.roblox.com`**.
+3. Copie o **valor** do cookie **`.ROBLOSECURITY`**.
+4. No app, clique em **Conectar conta**, cole o valor e clique em **Conectar**.
+
+> ⚠️ **Nunca compartilhe o seu `.ROBLOSECURITY`.** Ele dá acesso à sua conta. Se desconfiar,
+> troque a senha no Roblox (isso invalida o código).
+
+### Baixar
+
+Em **[Releases](https://github.com/marcorpkz/UGC-Tracker/releases)**, escolha o
+**`UGC Tracker 45s Setup.exe`** (instalador com atalho e desinstalador) ou a versão portátil
+**`UGC Tracker 45s.exe`**. Se o Windows avisar, clique em **Mais informações → Executar assim mesmo**.
+
+> Ferramenta não oficial, sem relação com a Roblox Corporation. As rotas usadas não são
+> documentadas e podem mudar.
