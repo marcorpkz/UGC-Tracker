@@ -17,7 +17,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 import customtkinter as ctk
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageTk
 
 
 ctk.set_appearance_mode("dark")
@@ -54,7 +54,7 @@ SEMI = "Segoe UI Semibold"
 MONO = "Consolas"
 
 APP_NAME = "UGC Tracker 45s"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 APP_ID = "45s.UGCTracker"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -689,27 +689,29 @@ def _hex2rgb(h):
 
 
 def robux_icon(size, color):
-    # Ícone de Robux desenhado (hexágono com furo em losango), com uma pequena
-    # margem transparente à direita para servir de espaço antes do número.
+    # Ícone de Robux no formato oficial: hexágono (ponta p/ cima) de cantos
+    # arredondados com um quadrado vazado no centro. Cor sólida (branco/verde
+    # conforme o lugar). Margem transparente à direita como espaço antes do nº.
     key = (size, color)
     if key in _robux_cache:
         return _robux_cache[key]
-    gap = max(3, round(size * 0.32))
+    gap = max(3, round(size * 0.3))
     ss = 4
     w, h = (size + gap) * ss, size * ss
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     cx, cy = (size * ss) / 2, h / 2
-    r = size * ss * 0.46
-    pts = []
-    for k in range(6):
-        a = math.radians(60 * k - 90)   # ponta para cima/baixo
-        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
-    d.polygon(pts, fill=_hex2rgb(color) + (255,))
-    hole = r * 0.46
-    diamond = [(cx, cy - hole), (cx + hole, cy), (cx, cy + hole), (cx - hole, cy)]
+    r = size * ss * 0.47
+    rgb = _hex2rgb(color) + (255,)
+    verts = [(cx + r * math.cos(math.radians(60 * k + 90)),
+              cy + r * math.sin(math.radians(60 * k + 90))) for k in range(6)]
+    d.polygon(verts, fill=rgb)
+    lw = max(1, int(size * ss * 0.16))
+    d.line(verts + [verts[0]], fill=rgb, width=lw, joint="curve")
+    s = r * 0.5
     mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).polygon(diamond, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [cx - s, cy - s, cx + s, cy + s], radius=int(s * 0.28), fill=255)
     img.paste((0, 0, 0, 0), (0, 0), mask)
     img = img.resize((size + gap, size), Image.LANCZOS)
     cimg = ctk.CTkImage(light_image=img, dark_image=img, size=(size + gap, size))
@@ -1098,6 +1100,36 @@ def label_cap(parent, text, color=DIM, size=11):
                         font=font(size, "bold"), anchor="w")
 
 
+def card_hover(card, hi=HAIR):
+    # Realce sutil de borda ao passar o mouse (feedback de interatividade).
+    def enter(_e):
+        card.configure(border_color=hi)
+
+    def leave(_e):
+        card.configure(border_color=BORDER)
+
+    def bind_all(wdg):
+        wdg.bind("<Enter>", enter)
+        wdg.bind("<Leave>", leave)
+        for ch in wdg.winfo_children():
+            bind_all(ch)
+    bind_all(card)
+
+
+def apply_cursors(root):
+    # Cursor de mão em tudo que é clicável (toque profissional).
+    try:
+        if isinstance(root, ctk.CTkButton):
+            root.configure(cursor="hand2")
+        elif isinstance(root, ctk.CTkSegmentedButton):
+            for b in root._buttons_dict.values():
+                b.configure(cursor="hand2")
+    except Exception:
+        pass
+    for ch in root.winfo_children():
+        apply_cursors(ch)
+
+
 def primary_button(parent, text, command, width=0, height=40):
     return ctk.CTkButton(parent, text=text, command=command, width=width,
                          height=height, corner_radius=10, fg_color=ACCENT,
@@ -1209,6 +1241,7 @@ def make_kpi(col, key, cap, accent=False, note=None, robux=False):
     sub = ctk.CTkLabel(cardf, text=note or tr("vs_prev"), text_color=DIM,
                        font=font(11), anchor="w")
     sub.grid(row=2, column=0, sticky="w", padx=18, pady=(2, 16))
+    card_hover(cardf)
     kpi_vals[key] = (value, sub)
 
 
@@ -1237,6 +1270,7 @@ def make_highlight(col, key, cap):
     val = ctk.CTkLabel(cardf, text="", text_color=ACCENT, font=font(14, "bold"),
                        anchor="w")
     val.grid(row=2, column=1, sticky="nw", pady=(0, 16))
+    card_hover(cardf)
     highlight_refs[key] = {"holder": holder, "name": nm, "val": val}
 
 
@@ -1694,34 +1728,50 @@ def draw_chart():
         hx = px(hover)
         c.create_line(hx, pad_t, hx, pad_t + plot_h, fill=ELEV_HI, width=1)
 
-    # itens primeiro, total por cima
-    for name, color, vals, is_total in sorted(series, key=lambda s: s[3]):
-        pts = [(px(i), py(v)) for i, v in enumerate(vals)]
-        sm = _smooth(pts)
-        sm = [(x, min(pad_t + plot_h, max(pad_t, y))) for x, y in sm]
-        flat = []
-        for x, y in sm:
-            flat += [x, y]
-        if len(flat) >= 4:
-            c.create_line(*flat, fill=color, width=3 if is_total else 2,
-                          capstyle="round", joinstyle="round")
-        r = 4 if is_total else 3
-        for (mx, my), val in zip(pts, vals):
-            if val <= 0 and not is_total:
+    # linhas e marcadores desenhados com PIL (antialias) p/ um visual suave
+    photo = _render_series(w, h, n, series, px, py, pad_t, plot_h)
+    chart_model["_photo"] = photo
+    c.create_image(0, 0, anchor="nw", image=photo)
+
+    # realce do ponto sob o cursor (por cima da imagem)
+    if hover is not None:
+        for name, color, vals, is_total in series:
+            if vals[hover] <= 0 and not is_total:
                 continue
-            c.create_oval(mx - r, my - r, mx + r, my + r,
-                          fill=color, outline=SURFACE, width=1)
-        # realce do ponto sob o cursor
-        if hover is not None and (vals[hover] > 0 or is_total):
-            hx, hy = pts[hover]
-            rr = r + 3
-            c.create_oval(hx - rr, hy - rr, hx + rr, hy + rr, fill=color,
-                          outline=BG, width=2)
+            hx2, hy2 = px(hover), py(vals[hover])
+            rr = 7 if is_total else 6
+            c.create_oval(hx2 - rr, hy2 - rr, hx2 + rr, hy2 + rr,
+                          fill=color, outline=BG, width=2)
 
     chart_model["geo"] = {"pad_l": pad_l, "plot_w": plot_w, "n": n,
                           "step": (plot_w / (n - 1)) if n > 1 else plot_w}
     if hover is not None:
         _draw_chart_tooltip(c, w, pad_t, px(hover), dates[hover], series, hover)
+
+
+def _render_series(w, h, n, series, px, py, pad_t, plot_h):
+    # Renderiza as séries num supersample e reduz (antialias real, ≠ do Canvas).
+    ss = 2
+    img = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    bottom = (pad_t + plot_h)
+    for name, color, vals, is_total in sorted(series, key=lambda s: s[3]):
+        rgb = _hex2rgb(color)
+        pts = [(px(i), py(v)) for i, v in enumerate(vals)]
+        sm = _smooth(pts)
+        sm = [(x * ss, min(bottom, max(pad_t, y)) * ss) for x, y in sm]
+        if len(sm) >= 2:
+            lw = int((3.0 if is_total else 2.0) * ss)
+            d.line(sm, fill=rgb + (255,), width=lw, joint="curve")
+        rr = (3.5 if is_total else 2.6) * ss
+        for (mx, my), val in zip(pts, vals):
+            if val <= 0 and not is_total:
+                continue
+            x0, y0 = mx * ss, my * ss
+            d.ellipse([x0 - rr, y0 - rr, x0 + rr, y0 + rr], fill=rgb + (255,),
+                      outline=_hex2rgb(SURFACE) + (255,), width=max(1, ss))
+    img = img.resize((w, h), Image.LANCZOS)
+    return ImageTk.PhotoImage(img)
 
 
 def _draw_chart_tooltip(c, w, pad_t, hx, date, series, hover):
@@ -2350,6 +2400,7 @@ def on_close():
 
 if __name__ == "__main__":
     app.protocol("WM_DELETE_WINDOW", on_close)
+    apply_cursors(app)
     pump()
     app.after(500, startup)
     app.after(20000, auto_tick)
