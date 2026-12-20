@@ -6,6 +6,7 @@ import time
 import base64
 import queue
 import threading
+import subprocess
 import webbrowser
 from xml.sax.saxutils import escape as xml_escape
 from datetime import datetime, timezone, timedelta
@@ -259,6 +260,14 @@ STRINGS = {
         "wh_title": "Nova venda de UGC",
         "wh_body": "**{item}**\n+{amount} Robux (líquido){buyer}",
         "wh_buyer": "  ·  comprador: {name}",
+        "update_badge": "⬆  Atualizar para v{v}",
+        "update_title": "Atualizar o UGC Tracker 45s",
+        "update_body": "Uma nova versão (v{v}) está disponível.\nBaixar e instalar agora? O app reinicia sozinho.",
+        "update_now": "Atualizar agora",
+        "update_later": "Depois",
+        "update_downloading": "Baixando atualização...",
+        "update_restart": "Pronto! Reiniciando...",
+        "update_failed": "Não consegui atualizar. Abra a página de download.",
         "footer": "UGC TRACKER 45s v{v}   ·   FEITO POR 45s   ·   @desnorte",
         "now": "agora",
         "min_ago": "há {n} min",
@@ -347,6 +356,14 @@ STRINGS = {
         "wh_title": "New UGC sale",
         "wh_body": "**{item}**\n+{amount} Robux (net){buyer}",
         "wh_buyer": "  ·  buyer: {name}",
+        "update_badge": "⬆  Update to v{v}",
+        "update_title": "Update UGC Tracker 45s",
+        "update_body": "A new version (v{v}) is available.\nDownload and install now? The app will restart.",
+        "update_now": "Update now",
+        "update_later": "Later",
+        "update_downloading": "Downloading update...",
+        "update_restart": "Done! Restarting...",
+        "update_failed": "Couldn't update. Open the download page.",
         "footer": "UGC TRACKER 45s v{v}   ·   MADE BY 45s   ·   @desnorte",
         "now": "now",
         "min_ago": "{n} min ago",
@@ -527,6 +544,76 @@ def windows_toast(title, message):
             ToastNotification(doc))
     except Exception:
         pass
+
+
+# ============================ atualização automática =========================
+
+DETACHED = 0x08000008
+
+
+def version_tuple(text):
+    return tuple(int(p) for p in re.findall(r"\d+", text)[:3])
+
+
+def updater_check():
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": UA},
+            timeout=10)
+        if r.status_code != 200:
+            return
+        d = r.json()
+        tag = str(d.get("tag_name") or "")
+        html = str(d.get("html_url") or "")
+        if not (version_tuple(tag) and version_tuple(tag) > version_tuple(APP_VERSION)):
+            return
+        if not html.startswith("https://github.com/"):
+            return
+        asset = None
+        for a in d.get("assets", []):
+            n = (a.get("name") or "").lower()
+            if n.endswith(".exe") and "setup" not in n and "uninstall" not in n:
+                asset = a
+                break
+        if not asset:
+            return
+        url = asset.get("browser_download_url", "")
+        if not url.startswith("https://github.com/"):
+            return
+        events.put(("update", tag.lstrip("vV"), url, asset.get("size", 0), html))
+    except (requests.RequestException, ValueError, KeyError):
+        pass
+
+
+def updater_download(url, size, progress_cb):
+    """Baixa a nova versão e troca o exe atual, reiniciando. Só quando 'frozen'."""
+    cur = sys.executable
+    folder = os.path.dirname(cur)
+    new = os.path.join(folder, "update_new.exe")
+    with requests.get(url, stream=True, timeout=120,
+                      headers={"User-Agent": UA}) as r:
+        r.raise_for_status()
+        total = int(r.headers.get("Content-Length") or size or 0)
+        done = 0
+        with open(new, "wb") as f:
+            for chunk in r.iter_content(65536):
+                if chunk:
+                    f.write(chunk)
+                    done += len(chunk)
+                    if total:
+                        progress_cb(done / total)
+    if size and os.path.getsize(new) != size:
+        os.remove(new)
+        raise IOError("download incompleto")
+    bat = os.path.join(folder, "update_apply.bat")
+    with open(bat, "w", encoding="ascii", errors="ignore") as f:
+        f.write("@echo off\r\n")
+        f.write("ping 127.0.0.1 -n 3 >nul\r\n")
+        f.write(f'move /y "{new}" "{cur}" >nul\r\n')
+        f.write(f'start "" "{cur}"\r\n')
+        f.write('del "%~f0"\r\n')
+    subprocess.Popen(["cmd", "/c", bat], creationflags=DETACHED)
 
 
 # ================================= agregacao =================================
@@ -728,6 +815,12 @@ refresh_btn.pack(side="left", padx=(0, 10))
 
 settings_btn = ghost_button(right, "⚙", lambda: open_settings(), width=44, height=40)
 settings_btn.pack(side="left")
+
+update_btn = ctk.CTkButton(
+    right, text="", command=lambda: open_update(), height=40, corner_radius=10,
+    fg_color="#1D3B30", hover_color="#244A3C", text_color=ACCENT_HI,
+    border_width=1, border_color=ACCENT_DK, font=font(12, "bold"))
+# escondido até aparecer uma versão nova
 
 
 # --------------------------------- conteúdo ----------------------------------
@@ -1323,6 +1416,58 @@ def open_settings():
 
 settings_refs = {}
 
+# ============================ diálogo: atualizar =============================
+
+update_data = {}
+update_refs = {}
+
+
+def run_update():
+    try:
+        updater_download(update_data["url"], update_data["size"],
+                         lambda f: events.put(("update_progress", f)))
+        events.put(("update_ready",))
+    except Exception as e:
+        events.put(("update_fail", str(e)))
+
+
+def open_update():
+    if not update_data:
+        return
+    win = modal(tr("update_title"), 480, 290)
+    frame = ctk.CTkFrame(win, fg_color="transparent")
+    frame.pack(fill="both", expand=True, padx=28, pady=26)
+    ctk.CTkLabel(frame, text=tr("update_title"), text_color=TXT,
+                 font=font(18, "bold", SEMI)).pack(anchor="w")
+    ctk.CTkLabel(frame, text=tr("update_body", v=update_data["version"]),
+                 text_color=TXT2, font=font(13), justify="left").pack(
+        anchor="w", pady=(10, 14))
+    bar = ctk.CTkProgressBar(frame, progress_color=ACCENT, fg_color=ELEV, height=10)
+    bar.set(0)
+    status = ctk.CTkLabel(frame, text="", text_color=DIM, font=font(11), anchor="w")
+
+    buttons = ctk.CTkFrame(frame, fg_color="transparent")
+    buttons.pack(fill="x", side="bottom")
+
+    def start():
+        if not getattr(sys, "frozen", False):
+            webbrowser.open(update_data.get("html", ""))
+            win.destroy()
+            return
+        go_btn.configure(state="disabled", text=tr("update_downloading"))
+        later_btn.configure(state="disabled")
+        bar.pack(fill="x", pady=(6, 6))
+        status.pack(anchor="w")
+        update_refs["bar"] = bar
+        update_refs["status"] = status
+        threading.Thread(target=run_update, daemon=True).start()
+
+    go_btn = primary_button(buttons, tr("update_now"), start, width=170)
+    go_btn.pack(side="right")
+    later_btn = ghost_button(buttons, tr("update_later"), win.destroy, width=110)
+    later_btn.pack(side="right", padx=(0, 10))
+    return win
+
 
 def rebuild_texts():
     # re-aplica textos que dependem do idioma nos rótulos fixos
@@ -1411,6 +1556,43 @@ def pump():
                 except tk.TclError:
                     pass
 
+        elif kind == "update":
+            update_data.update(version=ev[1], url=ev[2], size=ev[3], html=ev[4])
+            update_btn.configure(text=tr("update_badge", v=ev[1]))
+            update_btn.pack(side="left", padx=(0, 10), before=account_chip)
+
+        elif kind == "update_progress":
+            bar = update_refs.get("bar")
+            if bar is not None:
+                try:
+                    bar.set(ev[1])
+                    update_refs["status"].configure(text=f"{int(ev[1] * 100)}%")
+                except tk.TclError:
+                    pass
+
+        elif kind == "update_ready":
+            st = update_refs.get("status")
+            if st is not None:
+                try:
+                    st.configure(text=tr("update_restart"), text_color=ACCENT)
+                except tk.TclError:
+                    pass
+            try:
+                config["window"] = app.geometry()
+                save_config()
+            except Exception:
+                pass
+            app.after(500, lambda: os._exit(0))
+
+        elif kind == "update_fail":
+            webbrowser.open(update_data.get("html", ""))
+            st = update_refs.get("status")
+            if st is not None:
+                try:
+                    st.configure(text=tr("update_failed"), text_color=NEG)
+                except tk.TclError:
+                    pass
+
     app.after(150, pump)
 
 
@@ -1434,6 +1616,7 @@ def startup():
             state["cookie"] = cookie
             threading.Thread(target=worker_connect, args=(cookie,), daemon=True).start()
     update_auto_label()
+    threading.Thread(target=updater_check, daemon=True).start()
 
 
 def on_close():
