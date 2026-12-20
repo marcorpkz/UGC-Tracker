@@ -11,12 +11,13 @@ import sys
 import csv
 import json
 import base64
+import sqlite3
 import subprocess
 from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -28,6 +29,7 @@ else:
 
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 DETAILS_FILE = os.path.join(BASE_DIR, "details_cache.json")
+HISTORY_FILE = os.path.join(BASE_DIR, "history.db")
 
 AUTH_URL = "https://users.roblox.com/v1/users/authenticated"
 USER_TX_URL = "https://economy.roblox.com/v2/users/{id}/transactions"
@@ -126,12 +128,11 @@ DEFAULT_CONFIG = {
     "sound": True,
     "toast": True,
     "webhook_url": "",
-    "last_alert_id": 0,
 }
 
 config = dict(DEFAULT_CONFIG)
 _cookie = ""
-_state = {"connected": False, "user": None, "records": []}
+_state = {"connected": False, "user": None, "records": [], "owner_key": ""}
 
 
 def load_config():
@@ -226,8 +227,13 @@ def fetch_transactions(cookie, owner_type, owner_id):
             details = row.get("details") or {}
             agent = row.get("agent") or {}
             currency = row.get("currency") or {}
+            # A API devolve id=0 nas vendas; o identificador estável é o idHash.
+            key = str(row.get("idHash") or row.get("purchaseToken") or "")
+            if not key:
+                key = "%s|%s|%s" % (row.get("created", ""),
+                                    details.get("id"), currency.get("amount"))
             records.append({
-                "id": int(row.get("id", 0)),
+                "key": key,
                 "created": created,
                 "pending": bool(row.get("isPending", False)),
                 "item": details.get("name") or "—",
@@ -238,7 +244,7 @@ def fetch_transactions(cookie, owner_type, owner_id):
         cursor = payload.get("nextPageCursor")
         if stop or not cursor:
             break
-    records.sort(key=lambda x: x["id"], reverse=True)
+    records.sort(key=lambda x: x["created"], reverse=True)
     return records
 
 
@@ -354,6 +360,115 @@ def fetch_details_map(cookie, item_ids):
     return {str(i): _details.get(str(i), {}) for i in item_ids if i}
 
 
+# ========================= histórico (SQLite local) ==========================
+# A API do Roblox só devolve ~3 meses. Guardamos cada venda num banco local
+# (sqlite3 da stdlib, sem dependência nova) para acumular histórico de longo
+# prazo. owner_key = "user:<id>" ou "group:<id>" — já separa por origem,
+# preparando o terreno para várias contas/grupos.
+
+def owner_key(owner_type, owner_id):
+    return f"{owner_type}:{owner_id}"
+
+
+def _db():
+    conn = sqlite3.connect(HISTORY_FILE, timeout=5)
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS sales (
+            owner_key TEXT NOT NULL,
+            tx_key    TEXT NOT NULL,
+            created   TEXT NOT NULL,
+            pending   INTEGER NOT NULL,
+            item      TEXT,
+            item_id   INTEGER,
+            buyer     TEXT,
+            amount    INTEGER NOT NULL,
+            PRIMARY KEY (owner_key, tx_key)
+        )""")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_sales_owner_created "
+        "ON sales(owner_key, created)")
+    return conn
+
+
+def history_save(okey, records):
+    """Insere/atualiza as vendas buscadas. Uma venda pode mudar de 'a liberar'
+    para liberada (ou ter o nome corrigido), por isso ON CONFLICT atualiza."""
+    if not okey or not records:
+        return
+    rows = [(
+        okey, r["key"],
+        r["created"].astimezone(timezone.utc).isoformat(),
+        1 if r["pending"] else 0,
+        r["item"], r["item_id"], r["buyer"], r["amount"],
+    ) for r in records]
+    try:
+        conn = _db()
+        with conn:
+            conn.executemany(
+                """INSERT INTO sales
+                     (owner_key, tx_key, created, pending, item, item_id, buyer, amount)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(owner_key, tx_key) DO UPDATE SET
+                     created=excluded.created, pending=excluded.pending,
+                     item=excluded.item, item_id=excluded.item_id,
+                     buyer=excluded.buyer, amount=excluded.amount""", rows)
+        conn.close()
+    except sqlite3.Error:
+        pass
+
+
+def history_keys(okey):
+    """Conjunto das chaves (tx_key) já guardadas — para detetar vendas novas."""
+    if not okey:
+        return set()
+    try:
+        conn = _db()
+        cur = conn.execute(
+            "SELECT tx_key FROM sales WHERE owner_key=?", (okey,))
+        out = {row[0] for row in cur.fetchall()}
+        conn.close()
+        return out
+    except sqlite3.Error:
+        return set()
+
+
+def history_load(okey):
+    """Carrega todo o histórico de uma origem (mais recente primeiro)."""
+    if not okey:
+        return []
+    try:
+        conn = _db()
+        cur = conn.execute(
+            """SELECT tx_key, created, pending, item, item_id, buyer, amount
+                 FROM sales WHERE owner_key=? ORDER BY created DESC""", (okey,))
+        out = [{
+            "key": row[0],
+            "created": parse_created(row[1]),
+            "pending": bool(row[2]),
+            "item": row[3] or "—",
+            "item_id": row[4],
+            "buyer": row[5] or "",
+            "amount": row[6],
+        } for row in cur.fetchall()]
+        conn.close()
+        return out
+    except sqlite3.Error:
+        return []
+
+
+def history_count(okey):
+    if not okey:
+        return 0
+    try:
+        conn = _db()
+        n = conn.execute(
+            "SELECT COUNT(*) FROM sales WHERE owner_key=?", (okey,)).fetchone()[0]
+        conn.close()
+        return int(n)
+    except sqlite3.Error:
+        return 0
+
+
 # ================================= agregação =================================
 
 def window_bounds(period):
@@ -404,8 +519,15 @@ def summarize(records, period):
     return cur, prev, top
 
 
-def _chart_data(records, days=FETCH_DAYS):
+def _chart_data(records, days=None):
     today = datetime.now().astimezone().date()
+    if days is None:
+        if records:
+            earliest = min(r["created"].astimezone().date() for r in records)
+            days = (today - earliest).days + 1
+        else:
+            days = 30
+        days = max(30, min(days, 1500))   # cobre todo o histórico (cap ~4 anos)
     dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
     idx = {d: k for k, d in enumerate(dates)}
     totals = [0] * days
@@ -456,18 +578,28 @@ def _item_payload(name, v, name2id, thumbs, details):
 
 
 def refresh_data():
-    """Busca na API do Roblox e guarda em cache (_state). Retorna erro ou None."""
+    """Busca na API do Roblox, grava no histórico (SQLite) e carrega o histórico
+    completo em cache (_state). Retorna erro ou None."""
     ot, oid = _owner()
     if ot == "group" and not oid:
         return "no_group"
     if not oid:
         return "not_connected"
     try:
-        records = fetch_transactions(_cookie, ot, oid)
+        fresh = fetch_transactions(_cookie, ot, oid)
     except PermissionError as e:
         return "group" if str(e) == "group" else "cookie"
     except requests.RequestException:
         return "network"
+    okey = owner_key(ot, oid)
+    existing = history_keys(okey)             # chaves já vistas antes deste fetch
+    had_history = bool(existing)
+    history_save(okey, fresh)                 # acumula tudo que passou pela janela
+    records = history_load(okey) or fresh     # histórico completo (ou o fresco)
+    # vendas novas = nunca vistas (robusto mesmo com id=0 na API); a 1a carga seeda
+    _state["new_records"] = (
+        [r for r in fresh if r["key"] not in existing] if had_history else [])
+    _state["owner_key"] = okey
     _state["records"] = records
     pending = fetch_pending(_cookie, ot, oid)
     if pending is None:
@@ -498,22 +630,14 @@ def build_dashboard(period, alert=False, refetch=True):
         err = refresh_data()
         if err:
             return {"error": err}
-        records = _state["records"]
         thumbs = _state.get("thumbs", {})
-        # deteta vendas novas (só com dados frescos; a 1a carga só cria a referência)
-        max_id = max((r["id"] for r in records), default=0)
-        if config.get("last_alert_id", 0) == 0:
-            config["last_alert_id"] = max_id
-            save_config()
-        elif alert and max_id > config["last_alert_id"]:
-            new_records = [r for r in records if r["id"] > config["last_alert_id"]]
-            config["last_alert_id"] = max_id
-            save_config()
+        new_records = _state.get("new_records", [])
+        if alert and new_records:
             _send_webhooks(new_records)
             new_sales = [{
                 "item": r["item"], "amount": r["amount"], "buyer": r["buyer"],
                 "thumb": thumbs.get(r["item_id"]) if r["item_id"] else None,
-            } for r in sorted(new_records, key=lambda x: x["id"])]
+            } for r in sorted(new_records, key=lambda x: x["created"])]
 
     records = _state.get("records") or []
     pending = _state.get("pending", 0)
@@ -523,7 +647,7 @@ def build_dashboard(period, alert=False, refetch=True):
     details = _state.get("details", {})
 
     cur, prev, top = summarize(records, period)
-    feed = sorted(records, key=lambda x: x["id"], reverse=True)[:FEED_VIEW]
+    feed = sorted(records, key=lambda x: x["created"], reverse=True)[:FEED_VIEW]
 
     top_items = [_item_payload(n, v, name2id, thumbs, details)
                  for n, v in top[:TABLE_LIMIT]]
@@ -582,9 +706,9 @@ def export_csv_text():
     records = _state.get("records") or []
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["id", "data", "item", "comprador", "robux", "pendente"])
-    for r in sorted(records, key=lambda x: x["id"], reverse=True):
-        w.writerow([r["id"], r["created"].astimezone().strftime("%Y-%m-%d %H:%M"),
+    w.writerow(["data", "item", "comprador", "robux", "pendente"])
+    for r in sorted(records, key=lambda x: x["created"], reverse=True):
+        w.writerow([r["created"].astimezone().strftime("%Y-%m-%d %H:%M"),
                     r["item"], r["buyer"], r["amount"],
                     "sim" if r["pending"] else "nao"])
     return buf.getvalue()

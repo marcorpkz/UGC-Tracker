@@ -17,3 +17,7 @@ config.json.tmp
 thumbs/
 details_cache.json
 details_cache.json.tmp
+history.db
+history.db-wal
+history.db-shm
+history.db-journal
