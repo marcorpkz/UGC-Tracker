@@ -12,7 +12,9 @@ from xml.sax.saxutils import escape as xml_escape
 from datetime import datetime, timezone, timedelta
 
 import io
+import math
 import tkinter as tk
+import tkinter.font as tkfont
 import customtkinter as ctk
 import requests
 from PIL import Image, ImageDraw
@@ -27,6 +29,7 @@ ELEV = "#16191F"
 ELEV_HI = "#1E222A"
 BORDER = "#1C2026"
 HAIR = "#272C34"
+HAIRLINE = "#1B1F26"
 TXT = "#ECEDEE"
 TXT2 = "#9AA0A6"
 DIM = "#646A72"
@@ -51,7 +54,7 @@ SEMI = "Segoe UI Semibold"
 MONO = "Consolas"
 
 APP_NAME = "UGC Tracker 45s"
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 APP_ID = "45s.UGCTracker"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -109,6 +112,7 @@ FETCH_DAYS = 32          # janela buscada (cobre o grafico e o periodo anterior)
 CHART_DAYS = 14
 PAGE_CAP = 40
 FEED_LIMIT = 60
+FEED_VIEW = 14      # itens mostrados no feed da página (export usa tudo)
 MIN_INTERVAL = 1
 MAX_INTERVAL = 120
 
@@ -251,6 +255,8 @@ STRINGS = {
         "col_sales": "vendas",
         "loading_item": "carregando…",
         "kpi_balance": "Saldo (Robux)",
+        "chart_hint": "passe o mouse sobre os pontos para ver os detalhes",
+        "range_all": "Tudo",
         "funds_note": "saldo disponível",
         "top_selling": "Item mais vendido",
         "top_grossing": "Item que mais faturou",
@@ -360,6 +366,8 @@ STRINGS = {
         "col_sales": "sales",
         "loading_item": "loading…",
         "kpi_balance": "Balance (Robux)",
+        "chart_hint": "hover over the points to see details",
+        "range_all": "All",
         "funds_note": "available balance",
         "top_selling": "Top Selling Item",
         "top_grossing": "Top Grossing Item",
@@ -667,6 +675,45 @@ def get_thumb(item_id, size, radius=10):
     img = _round_img(base, size, radius)
     cimg = ctk.CTkImage(light_image=img, dark_image=img, size=(size, size))
     _thumb_cache[key] = cimg
+    return cimg
+
+
+# ============================ ícone de Robux =================================
+
+_robux_cache = {}
+
+
+def _hex2rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def robux_icon(size, color):
+    # Ícone de Robux desenhado (hexágono com furo em losango), com uma pequena
+    # margem transparente à direita para servir de espaço antes do número.
+    key = (size, color)
+    if key in _robux_cache:
+        return _robux_cache[key]
+    gap = max(3, round(size * 0.32))
+    ss = 4
+    w, h = (size + gap) * ss, size * ss
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    cx, cy = (size * ss) / 2, h / 2
+    r = size * ss * 0.46
+    pts = []
+    for k in range(6):
+        a = math.radians(60 * k - 90)   # ponta para cima/baixo
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    d.polygon(pts, fill=_hex2rgb(color) + (255,))
+    hole = r * 0.46
+    diamond = [(cx, cy - hole), (cx + hole, cy), (cx, cy + hole), (cx - hole, cy)]
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).polygon(diamond, fill=255)
+    img.paste((0, 0, 0, 0), (0, 0), mask)
+    img = img.resize((size + gap, size), Image.LANCZOS)
+    cimg = ctk.CTkImage(light_image=img, dark_image=img, size=(size + gap, size))
+    _robux_cache[key] = cimg
     return cimg
 
 
@@ -1035,6 +1082,7 @@ state = {
     "balance": None,
 }
 chart_model = {}
+chart_state = {"range": 14, "hover": None}   # range: dias visíveis (None = tudo)
 kpi_vals = {}
 highlight_refs = {}
 toast_stack = []
@@ -1107,11 +1155,13 @@ update_btn = ctk.CTkButton(
 
 # --------------------------------- conteúdo ----------------------------------
 
-content = ctk.CTkFrame(app, fg_color="transparent")
-content.grid(row=1, column=0, sticky="nsew", padx=26, pady=(16, 8))
+# A página inteira rola (como o painel do Roblox); as seções crescem conforme
+# o conteúdo, sem scrolls internos concorrentes.
+content = ctk.CTkScrollableFrame(app, fg_color="transparent",
+                                 scrollbar_button_color=ELEV_HI,
+                                 scrollbar_button_hover_color=HAIR)
+content.grid(row=1, column=0, sticky="nsew", padx=(26, 14), pady=(16, 8))
 content.grid_columnconfigure(0, weight=1)
-content.grid_rowconfigure(3, weight=4)   # gráfico
-content.grid_rowconfigure(4, weight=5)   # tabela + feed
 
 # linha de controle (período + status)
 control = ctk.CTkFrame(content, fg_color="transparent")
@@ -1133,11 +1183,11 @@ status_label.grid(row=0, column=1, sticky="e")
 
 # ---- KPIs ----
 KPI_DEFS = [
-    ("balance", "kpi_balance", True, "funds_note"),
-    ("pending", "kpi_pending", False, "net_note"),
-    ("revenue", "kpi_revenue", False, None),
-    ("sales", "kpi_sales", False, None),
-    ("items", "kpi_items", False, None),
+    ("balance", "kpi_balance", True, "funds_note", True),
+    ("pending", "kpi_pending", False, "net_note", True),
+    ("revenue", "kpi_revenue", False, None, True),
+    ("sales", "kpi_sales", False, None, False),
+    ("items", "kpi_items", False, None, False),
 ]
 kpi_row = ctk.CTkFrame(content, fg_color="transparent")
 kpi_row.grid(row=1, column=0, sticky="ew", pady=(14, 0))
@@ -1145,13 +1195,16 @@ for i in range(len(KPI_DEFS)):
     kpi_row.grid_columnconfigure(i, weight=1, uniform="kpi")
 
 
-def make_kpi(col, key, cap, accent=False, note=None):
+def make_kpi(col, key, cap, accent=False, note=None, robux=False):
     cardf = surface(kpi_row)
     cardf.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 12, 0))
     cardf.grid_columnconfigure(0, weight=1)
     label_cap(cardf, cap).grid(row=0, column=0, sticky="w", padx=18, pady=(16, 0))
-    value = ctk.CTkLabel(cardf, text="—", text_color=ACCENT if accent else TXT,
-                         font=font(30, "bold", SEMI), anchor="w")
+    col_v = ACCENT if accent else TXT
+    value = ctk.CTkLabel(cardf, text="—", text_color=col_v,
+                         font=font(30, "bold", SEMI), anchor="w", compound="left")
+    if robux:
+        value.configure(image=robux_icon(25, col_v))
     value.grid(row=1, column=0, sticky="w", padx=18, pady=(2, 0))
     sub = ctk.CTkLabel(cardf, text=note or tr("vs_prev"), text_color=DIM,
                        font=font(11), anchor="w")
@@ -1159,8 +1212,9 @@ def make_kpi(col, key, cap, accent=False, note=None):
     kpi_vals[key] = (value, sub)
 
 
-for _i, (_key, _cap, _acc, _note) in enumerate(KPI_DEFS):
-    make_kpi(_i, _key, tr(_cap), accent=_acc, note=tr(_note) if _note else None)
+for _i, (_key, _cap, _acc, _note, _rbx) in enumerate(KPI_DEFS):
+    make_kpi(_i, _key, tr(_cap), accent=_acc, note=tr(_note) if _note else None,
+             robux=_rbx)
 
 # ---- destaques (Top Selling / Top Grossing) ----
 highlight_row = ctk.CTkFrame(content, fg_color="transparent")
@@ -1200,12 +1254,27 @@ chart_head.grid(row=0, column=0, sticky="ew", padx=22, pady=(18, 0))
 chart_head.grid_columnconfigure(0, weight=1)
 ctk.CTkLabel(chart_head, text=tr("chart_title"), text_color=TXT,
              font=font(15, "bold", SEMI)).grid(row=0, column=0, sticky="w")
-ctk.CTkLabel(chart_head, text=tr("chart_sub", n=CHART_DAYS), text_color=DIM,
+ctk.CTkLabel(chart_head, text=tr("chart_hint"), text_color=DIM,
              font=font(11)).grid(row=1, column=0, sticky="w", pady=(1, 0))
 
-chart_canvas = tk.Canvas(chart_card, bg=SURFACE, highlightthickness=0, bd=0)
-chart_canvas.grid(row=1, column=0, sticky="nsew", padx=14, pady=(8, 4))
-chart_canvas.bind("<Configure>", lambda e: draw_chart())
+RANGE_LABELS = [("7d", 7), ("14d", 14), ("30d", 30), (tr("range_all"), None)]
+_range_lookup = {lbl: d for lbl, d in RANGE_LABELS}
+range_seg = ctk.CTkSegmentedButton(
+    chart_head, values=[lbl for lbl, _ in RANGE_LABELS],
+    command=lambda v: set_chart_range(_range_lookup.get(v, 14)),
+    font=font(11, "bold"), fg_color=ELEV, selected_color=ACCENT,
+    selected_hover_color=ACCENT_HI, unselected_color=ELEV,
+    unselected_hover_color=ELEV_HI, text_color=TXT2, corner_radius=8,
+    height=30, border_width=0)
+range_seg.set("14d")
+range_seg.grid(row=0, column=1, rowspan=2, sticky="e")
+
+chart_canvas = tk.Canvas(chart_card, bg=SURFACE, highlightthickness=0, bd=0,
+                         height=330)
+chart_canvas.grid(row=1, column=0, sticky="nsew", padx=14, pady=(10, 4))
+chart_canvas.bind("<Configure>", lambda e: on_chart_configure(e))
+chart_canvas.bind("<Motion>", lambda e: on_chart_motion(e))
+chart_canvas.bind("<Leave>", lambda e: on_chart_leave(e))
 
 chart_legend = ctk.CTkFrame(chart_card, fg_color="transparent")
 chart_legend.grid(row=2, column=0, sticky="w", padx=22, pady=(0, 14))
@@ -1213,23 +1282,22 @@ chart_legend.grid(row=2, column=0, sticky="w", padx=22, pady=(0, 14))
 # ---- tabela de itens + feed ----
 bottom = ctk.CTkFrame(content, fg_color="transparent")
 bottom.grid(row=4, column=0, sticky="nsew", pady=(14, 0))
-bottom.grid_rowconfigure(0, weight=1)
 bottom.grid_columnconfigure(0, weight=13, uniform="b")
 bottom.grid_columnconfigure(1, weight=8, uniform="b")
 
 table_card = surface(bottom)
-table_card.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+table_card.grid(row=0, column=0, sticky="new", padx=(0, 14))
 table_card.grid_columnconfigure(0, weight=1)
 table_card.grid_rowconfigure(1, weight=1)
 ctk.CTkLabel(table_card, text=tr("top_title"), text_color=TXT,
              font=font(15, "bold", SEMI)).grid(row=0, column=0, sticky="w",
                                                 padx=22, pady=(18, 8))
-top_list = ctk.CTkScrollableFrame(table_card, fg_color="transparent")
-top_list.grid(row=1, column=0, sticky="nsew", padx=(14, 6), pady=(0, 12))
+top_list = ctk.CTkFrame(table_card, fg_color="transparent")
+top_list.grid(row=1, column=0, sticky="nsew", padx=(16, 16), pady=(0, 14))
 top_list.grid_columnconfigure(0, weight=1)
 
 feed_card = surface(bottom)
-feed_card.grid(row=0, column=1, sticky="nsew")
+feed_card.grid(row=0, column=1, sticky="new")
 feed_card.grid_columnconfigure(0, weight=1)
 feed_card.grid_rowconfigure(1, weight=1)
 feed_head = ctk.CTkFrame(feed_card, fg_color="transparent")
@@ -1242,8 +1310,8 @@ export_btn = ctk.CTkButton(feed_head, text=tr("export"), command=lambda: export_
                            hover_color=ELEV_HI, text_color=TXT2, border_width=1,
                            border_color=HAIR, font=font(11, "bold"))
 export_btn.grid(row=0, column=1, sticky="e")
-feed_list = ctk.CTkScrollableFrame(feed_card, fg_color="transparent")
-feed_list.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 12))
+feed_list = ctk.CTkFrame(feed_card, fg_color="transparent")
+feed_list.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 14))
 feed_list.grid_columnconfigure(0, weight=1)
 
 # ---- rodapé ----
@@ -1280,9 +1348,10 @@ def render():
     set_delta(kpi_vals["sales"][1], cur["sales"], prev["sales"])
     kpi_vals["revenue"][0].configure(text=fmt_int(cur["revenue"]))
     set_delta(kpi_vals["revenue"][1], cur["revenue"], prev["revenue"])
+    # "A liberar" = saldo pendente TOTAL do grupo, independente do período.
     pend = state["pending_balance"]
     if pend is None:
-        pend = cur["pending"]
+        pend = sum(r["amount"] for r in state["records"] if r.get("pending"))
     kpi_vals["pending"][0].configure(text=fmt_int(pend))
     bal = state["balance"]
     kpi_vals["balance"][0].configure(text=fmt_int(bal) if bal is not None else "—")
@@ -1300,15 +1369,18 @@ def update_highlights(top):
     sell = max(top, key=lambda kv: (kv[1]["sales"], kv[1]["revenue"])) if top else None
     gross = top[0] if top else None  # top já vem ordenado por receita
     ids = _id_by_name()
-    specs = [("selling", sell, lambda v: f"{fmt_int(v['sales'])} {tr('col_sales')}"),
-             ("grossing", gross, lambda v: f"{ROBUX} {fmt_int(v['revenue'])}")]
-    for key, item, valfn in specs:
+    specs = [
+        ("selling", sell, False,
+         lambda v: f"{fmt_int(v['sales'])} {tr('col_sales')}"),
+        ("grossing", gross, True, lambda v: fmt_int(v["revenue"])),
+    ]
+    for key, item, robux, valfn in specs:
         ref = highlight_refs[key]
         for w in ref["holder"].winfo_children():
             w.destroy()
         if not item:
             ref["name"].configure(text="—")
-            ref["val"].configure(text="")
+            ref["val"].configure(text="", image=None, compound="left")
             continue
         name, v = item
         img = get_thumb(ids.get(name), 58, 12)
@@ -1319,7 +1391,8 @@ def update_highlights(top):
             ctk.CTkLabel(ref["holder"], text=ROBUX, text_color=FAINT,
                          font=font(22)).place(relx=0.5, rely=0.5, anchor="center")
         ref["name"].configure(text=name)
-        ref["val"].configure(text=valfn(v))
+        ref["val"].configure(text=valfn(v), compound="left",
+                             image=robux_icon(14, ACCENT) if robux else None)
 
 
 def thumb_widget(parent, item_id, size, radius=10):
@@ -1352,13 +1425,14 @@ def _delta_bits(pct):
 
 
 # larguras fixas das colunas da tabela (compartilhadas pelo cabeçalho e linhas)
-TCOL_THUMB, TCOL_TYPE, TCOL_CAT = 54, 86, 136
-TCOL_CREATED, TCOL_SALES, TCOL_REV = 92, 104, 118
+TCOL_THUMB, TCOL_TYPE, TCOL_CAT = 64, 110, 162
+TCOL_CREATED, TCOL_SALES, TCOL_REV = 120, 120, 132
+TABLE_LIMIT = 15
 
 
 def _cfg_table_cols(frame):
     frame.grid_columnconfigure(0, weight=0, minsize=TCOL_THUMB)
-    frame.grid_columnconfigure(1, weight=1, minsize=120)
+    frame.grid_columnconfigure(1, weight=1, minsize=170)
     frame.grid_columnconfigure(2, weight=0, minsize=TCOL_TYPE)
     frame.grid_columnconfigure(3, weight=0, minsize=TCOL_CAT)
     frame.grid_columnconfigure(4, weight=0, minsize=TCOL_CREATED)
@@ -1366,15 +1440,31 @@ def _cfg_table_cols(frame):
     frame.grid_columnconfigure(6, weight=0, minsize=TCOL_REV)
 
 
-def _metric_cell(parent, col, value_text, pct, value_color):
+def _metric_cell(parent, col, value_text, pct, value_color, robux=False):
     cell = ctk.CTkFrame(parent, fg_color="transparent")
-    cell.grid(row=0, column=col, sticky="e", padx=(4, 10))
+    cell.grid(row=0, column=col, sticky="e", padx=(4, 12))
     dtxt, dcol = _delta_bits(pct)
     if dtxt:
         ctk.CTkLabel(cell, text=dtxt, text_color=dcol,
-                     font=font(10, "bold")).pack(side="left", padx=(0, 5))
-    ctk.CTkLabel(cell, text=value_text, text_color=value_color,
-                 font=font(12, "bold")).pack(side="left")
+                     font=font(10, "bold")).pack(side="left", padx=(0, 6))
+    lbl = ctk.CTkLabel(cell, text=value_text, text_color=value_color,
+                       font=font(13, "bold"), compound="left")
+    if robux:
+        lbl.configure(image=robux_icon(15, value_color))
+    lbl.pack(side="left")
+
+
+def _row_hover(rowf, on):
+    def enter(_e):
+        rowf.configure(fg_color=SURFACE_2)
+
+    def leave(_e):
+        rowf.configure(fg_color="transparent")
+    rowf.bind("<Enter>", enter)
+    rowf.bind("<Leave>", leave)
+    for ch in rowf.winfo_children():
+        ch.bind("<Enter>", enter)
+        ch.bind("<Leave>", leave)
 
 
 def render_top(top):
@@ -1385,73 +1475,107 @@ def render_top(top):
                      font=font(12)).grid(row=0, column=0, pady=30, padx=12)
         return
     ids = _id_by_name()
+    gr = 0
 
     head = ctk.CTkFrame(top_list, fg_color="transparent")
-    head.grid(row=0, column=0, sticky="ew", padx=6, pady=(0, 2))
+    head.grid(row=gr, column=0, sticky="ew", padx=4, pady=(0, 6))
+    gr += 1
     _cfg_table_cols(head)
     heads = [(1, tr("item_col"), "w"), (2, tr("col_type"), "w"),
              (3, tr("col_category"), "w"), (4, tr("col_created"), "w"),
-             (5, tr("col_sales_h"), "e"), (6, tr("col_revenue_h"), "e")]
+             (5, tr("col_sales_h"), "e"), (6, tr("col_revenue_h") + "  ▼", "e")]
     for col, txt, anc in heads:
         ctk.CTkLabel(head, text=txt.upper(), text_color=DIM, font=font(10, "bold"),
                      anchor="w" if anc == "w" else "e").grid(
             row=0, column=col, sticky=anc, padx=(0 if anc == "w" else 4,
-                                                 10 if anc == "e" else 6))
+                                                 12 if anc == "e" else 6))
+    ctk.CTkFrame(top_list, height=1, fg_color=HAIR).grid(
+        row=gr, column=0, sticky="ew", padx=4, pady=(0, 2))
+    gr += 1
 
-    for i, (name, v) in enumerate(top[:12]):
-        rowf = ctk.CTkFrame(top_list, fg_color=SURFACE_2, corner_radius=10)
-        rowf.grid(row=i + 1, column=0, sticky="ew", padx=6, pady=3)
+    rows = top[:TABLE_LIMIT]
+    for i, (name, v) in enumerate(rows):
+        rowf = ctk.CTkFrame(top_list, fg_color="transparent", corner_radius=8)
+        rowf.grid(row=gr, column=0, sticky="ew", padx=4)
+        gr += 1
         _cfg_table_cols(rowf)
         det = _details.get(str(ids.get(name)), {})
-        thumb_widget(rowf, ids.get(name), 40, 9).grid(
-            row=0, column=0, padx=(8, 0), pady=7)
-        ctk.CTkLabel(rowf, text=name, text_color=TXT, font=font(12, "bold"),
-                     anchor="w").grid(row=0, column=1, sticky="w", padx=(10, 6))
+        thumb_widget(rowf, ids.get(name), 46, 11).grid(
+            row=0, column=0, padx=(8, 0), pady=11)
+        ctk.CTkLabel(rowf, text=name, text_color=TXT, font=font(13, "bold"),
+                     anchor="w", justify="left", wraplength=210).grid(
+            row=0, column=1, sticky="w", padx=(12, 8))
         ctk.CTkLabel(rowf, text=det.get("type") or "—", text_color=TXT2,
-                     font=font(11), anchor="w").grid(row=0, column=2, sticky="w")
+                     font=font(12), anchor="w").grid(row=0, column=2, sticky="w")
         ctk.CTkLabel(rowf, text=det.get("category") or "—", text_color=TXT2,
-                     font=font(11), anchor="w").grid(row=0, column=3, sticky="w")
+                     font=font(12), anchor="w").grid(row=0, column=3, sticky="w")
         ctk.CTkLabel(rowf, text=fmt_created(det.get("created")) or "—",
-                     text_color=TXT2, font=font(11), anchor="w").grid(
+                     text_color=TXT2, font=font(12), anchor="w").grid(
             row=0, column=4, sticky="w")
         _metric_cell(rowf, 5, fmt_int(v["sales"]), v.get("d_sales"), TXT)
-        _metric_cell(rowf, 6, f"{ROBUX} {fmt_int(v['revenue'])}",
-                     v.get("d_revenue"), ACCENT)
+        _metric_cell(rowf, 6, fmt_int(v["revenue"]), v.get("d_revenue"),
+                     ACCENT, robux=True)
+        _row_hover(rowf, True)
+        if i < len(rows) - 1:
+            ctk.CTkFrame(top_list, height=1, fg_color=HAIRLINE).grid(
+                row=gr, column=0, sticky="ew", padx=4)
+            gr += 1
 
 
 def render_feed():
     for w in feed_list.winfo_children():
         w.destroy()
-    recent = sorted(state["records"], key=lambda x: x["id"], reverse=True)[:FEED_LIMIT]
+    recent = sorted(state["records"], key=lambda x: x["id"],
+                    reverse=True)[:FEED_VIEW]
     if not recent:
         ctk.CTkLabel(feed_list, text=tr("feed_empty"), text_color=DIM,
                      font=font(12)).grid(row=0, column=0, pady=30, padx=12)
         return
+    gr = 0
     for i, r in enumerate(recent):
-        rowf = ctk.CTkFrame(feed_list, fg_color=SURFACE_2, corner_radius=10)
-        rowf.grid(row=i, column=0, sticky="ew", padx=8, pady=4)
+        rowf = ctk.CTkFrame(feed_list, fg_color="transparent", corner_radius=8)
+        rowf.grid(row=gr, column=0, sticky="ew", padx=4)
+        gr += 1
         rowf.grid_columnconfigure(1, weight=1)
         thumb_widget(rowf, r["item_id"], 42, 10).grid(
-            row=0, column=0, rowspan=2, padx=(10, 12), pady=8)
+            row=0, column=0, rowspan=2, padx=(8, 12), pady=9)
         ctk.CTkLabel(rowf, text=r["item"], text_color=TXT, font=font(13, "bold"),
-                     anchor="w").grid(row=0, column=1, sticky="w", pady=(10, 0))
+                     anchor="w").grid(row=0, column=1, sticky="w", pady=(9, 0))
         meta = rel_time(r["created"])
         if r["buyer"]:
             meta += "   ·   " + tr("buyer", name=r["buyer"])
         if r["pending"]:
             meta += "   ·   " + tr("pending_tag")
         ctk.CTkLabel(rowf, text=meta, text_color=DIM, font=font(11),
-                     anchor="w").grid(row=1, column=1, sticky="w", pady=(0, 10))
-        ctk.CTkLabel(rowf, text=f"+{fmt_int(r['amount'])}",
-                     text_color=WARN if r["pending"] else ACCENT,
-                     font=font(14, "bold"), anchor="e").grid(
+                     anchor="w").grid(row=1, column=1, sticky="w", pady=(0, 9))
+        amt_col = WARN if r["pending"] else ACCENT
+        ctk.CTkLabel(rowf, text=f"+{fmt_int(r['amount'])}", text_color=amt_col,
+                     font=font(14, "bold"), anchor="e", compound="left",
+                     image=robux_icon(15, amt_col)).grid(
             row=0, column=2, rowspan=2, sticky="e", padx=16)
+        _row_hover(rowf, True)
+        if i < len(recent) - 1:
+            ctk.CTkFrame(feed_list, height=1, fg_color=HAIRLINE).grid(
+                row=gr, column=0, sticky="ew", padx=4)
+            gr += 1
 
 
 # ---------------------------------- gráfico ----------------------------------
 
+def _chart_days():
+    rng = chart_state["range"]
+    if rng is not None:
+        return max(2, min(int(rng), 120))
+    recs = state["records"]
+    if not recs:
+        return CHART_DAYS
+    today = datetime.now().astimezone().date()
+    earliest = min(r["created"].astimezone().date() for r in recs)
+    return max(2, min(120, (today - earliest).days + 1))
+
+
 def build_chart_data():
-    days = CHART_DAYS
+    days = _chart_days()
     today = datetime.now().astimezone().date()
     dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
     idx = {d: k for k, d in enumerate(dates)}
@@ -1478,6 +1602,7 @@ def build_chart_data():
     chart_model["dates"] = dates
     chart_model["series"] = series
     chart_model["peak"] = max(totals) if totals else 0
+    chart_state["hover"] = None
 
 
 def render_legend():
@@ -1488,7 +1613,7 @@ def render_legend():
         chip.pack(side="left", padx=(0, 14))
         ctk.CTkLabel(chip, text="●", text_color=color,
                      font=font(12)).pack(side="left", padx=(0, 5))
-        disp = name if len(name) <= 22 else name[:21] + "…"
+        disp = name if len(name) <= 24 else name[:23] + "…"
         ctk.CTkLabel(chip, text=disp, text_color=TXT2,
                      font=font(11)).pack(side="left")
 
@@ -1526,61 +1651,144 @@ def draw_chart():
     dates = chart_model.get("dates") or []
     series = chart_model.get("series") or []
     peak = chart_model.get("peak", 0)
-    pad_l, pad_r, pad_t, pad_b = 52, 16, 16, 30
+    pad_l, pad_r, pad_t, pad_b = 54, 18, 18, 34
     plot_w = w - pad_l - pad_r
     plot_h = h - pad_t - pad_b
 
     if peak <= 0 or not series:
+        chart_model["geo"] = None
         c.create_text(w / 2, h / 2, text=tr("chart_empty"), fill=DIM,
                       font=(FONT, 12))
         return
 
     n = len(dates)
+    top_v = peak * 1.08 or 1  # respiro acima do pico
 
     def px(i):
         return pad_l + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
 
     def py(v):
-        y = pad_t + plot_h * (1 - (v / peak if peak else 0))
+        y = pad_t + plot_h * (1 - (v / top_v if top_v else 0))
         return min(pad_t + plot_h, max(pad_t, y))
 
-    for i in range(4):
-        gy = pad_t + plot_h * i / 3
+    # grade horizontal + rótulos do eixo Y
+    for i in range(5):
+        gy = pad_t + plot_h * i / 4
         c.create_line(pad_l, gy, w - pad_r, gy, fill=HAIR)
-        val = peak * (3 - i) / 3
+        val = top_v * (4 - i) / 4
         c.create_text(pad_l - 10, gy, text=fmt_int(val), fill=DIM,
                       font=(FONT, 9), anchor="e")
 
+    # rótulos do eixo X (espaçados para não poluir)
+    step_lbl = max(1, n // 10)
     for i, d in enumerate(dates):
-        if n <= 15 or i % 2 == 0:
-            c.create_text(px(i), h - pad_b + 14, text=d.strftime("%d/%m"),
+        if i % step_lbl == 0 or i == n - 1:
+            c.create_text(px(i), h - pad_b + 15, text=d.strftime("%d/%m"),
                           fill=DIM, font=(FONT, 8))
+
+    hover = chart_state.get("hover")
+    if hover is not None and not (0 <= hover < n):
+        hover = None
+    # linha de referência do hover (atrás das séries)
+    if hover is not None:
+        hx = px(hover)
+        c.create_line(hx, pad_t, hx, pad_t + plot_h, fill=ELEV_HI, width=1)
 
     # itens primeiro, total por cima
     for name, color, vals, is_total in sorted(series, key=lambda s: s[3]):
         pts = [(px(i), py(v)) for i, v in enumerate(vals)]
         sm = _smooth(pts)
         sm = [(x, min(pad_t + plot_h, max(pad_t, y))) for x, y in sm]
-        if is_total:
-            area = [(px(0), pad_t + plot_h)] + sm + [(px(n - 1), pad_t + plot_h)]
-            c.create_polygon(area, fill=BLUE_SOFT, outline="")
         flat = []
         for x, y in sm:
             flat += [x, y]
         if len(flat) >= 4:
             c.create_line(*flat, fill=color, width=3 if is_total else 2,
                           capstyle="round", joinstyle="round")
-        # marcadores em cada ponto (como no painel do Roblox)
         r = 4 if is_total else 3
         for (mx, my), val in zip(pts, vals):
             if val <= 0 and not is_total:
                 continue
             c.create_oval(mx - r, my - r, mx + r, my + r,
                           fill=color, outline=SURFACE, width=1)
-        if is_total:
-            lx, ly = pts[-1]
-            c.create_oval(lx - 5, ly - 5, lx + 5, ly + 5, fill=SURFACE,
-                          outline=color, width=2)
+        # realce do ponto sob o cursor
+        if hover is not None and (vals[hover] > 0 or is_total):
+            hx, hy = pts[hover]
+            rr = r + 3
+            c.create_oval(hx - rr, hy - rr, hx + rr, hy + rr, fill=color,
+                          outline=BG, width=2)
+
+    chart_model["geo"] = {"pad_l": pad_l, "plot_w": plot_w, "n": n,
+                          "step": (plot_w / (n - 1)) if n > 1 else plot_w}
+    if hover is not None:
+        _draw_chart_tooltip(c, w, pad_t, px(hover), dates[hover], series, hover)
+
+
+def _draw_chart_tooltip(c, w, pad_t, hx, date, series, hover):
+    mf = tkfont.Font(family=FONT, size=10)
+    mfb = tkfont.Font(family=FONT, size=10, weight="bold")
+    rows = []  # (color, name, value_text)
+    for name, color, vals, _is_total in series:
+        disp = name if len(name) <= 26 else name[:25] + "…"
+        rows.append((color, disp, fmt_int(vals[hover])))
+    title = date.strftime("%d/%m/%Y")
+    name_w = max([mf.measure(r[1]) for r in rows] + [mfb.measure(title)])
+    val_w = max(mf.measure(r[2]) for r in rows)
+    padx, pady, dot, gap, rh = 12, 10, 8, 18, 17
+    box_w = padx + dot + 6 + name_w + gap + val_w + padx
+    box_h = pady + 18 + len(rows) * rh + pady - 6
+    bx = hx + 16
+    if bx + box_w > w - 8:
+        bx = hx - 16 - box_w
+    bx = max(8, bx)
+    by = pad_t + 6
+    c.create_rectangle(bx, by, bx + box_w, by + box_h, fill=ELEV,
+                       outline=HAIR, width=1)
+    c.create_text(bx + padx, by + pady, text=title, fill=TXT, anchor="nw",
+                  font=(FONT, 10, "bold"))
+    cy = by + pady + 20
+    for color, disp, valt in rows:
+        c.create_oval(bx + padx, cy + 4, bx + padx + dot, cy + 4 + dot,
+                      fill=color, outline="")
+        c.create_text(bx + padx + dot + 6, cy, text=disp, fill=TXT2,
+                      anchor="nw", font=(FONT, 10))
+        c.create_text(bx + box_w - padx, cy, text=valt, fill=TXT, anchor="ne",
+                      font=(FONT, 10, "bold"))
+        cy += rh
+
+
+def on_chart_configure(ev):
+    # Só redesenha quando o tamanho realmente muda (evita redraws ao mover a
+    # janela, o que deixava o arraste travado).
+    size = (ev.width, ev.height)
+    if size == chart_model.get("_size"):
+        return
+    chart_model["_size"] = size
+    draw_chart()
+
+
+def on_chart_motion(ev):
+    geo = chart_model.get("geo")
+    if not geo or geo["step"] <= 0:
+        return
+    i = round((ev.x - geo["pad_l"]) / geo["step"])
+    i = max(0, min(geo["n"] - 1, i))
+    if i != chart_state.get("hover"):
+        chart_state["hover"] = i
+        draw_chart()
+
+
+def on_chart_leave(_ev):
+    if chart_state.get("hover") is not None:
+        chart_state["hover"] = None
+        draw_chart()
+
+
+def set_chart_range(days):
+    chart_state["range"] = days
+    build_chart_data()
+    render_legend()
+    draw_chart()
 
 
 # ================================= alertas ===================================
