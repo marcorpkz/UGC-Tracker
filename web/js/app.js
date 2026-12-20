@@ -29,7 +29,8 @@ const STR = {
     net_note:"saldo pendente de liberação",vs_prev:"vs. período anterior",
     top_selling:"Item mais vendido",top_grossing:"Item que mais faturou",sales_word:"vendas",
     connected_as:"Conectado como {n}",updated_at:"Atualizado {t}",never:"nunca",now:"agora",
-    loading:"carregando…",empty_top:"Sem vendas no período",empty_feed:"Nenhuma venda ainda",
+    loading:"carregando…",loading_app:"Carregando suas vendas…",
+    empty_top:"Sem vendas no período",empty_feed:"Nenhuma venda ainda",
     connect_prompt:"Conecte a sua conta para ver as vendas",new_sale:"Nova venda!",
     d_roblox:"Ver no Roblox",d_close:"Fechar",d_avg:"Ticket médio",
     d_first:"Primeira venda",d_last:"Última venda",
@@ -56,7 +57,8 @@ const STR = {
     net_note:"pending balance to be released",vs_prev:"vs. previous period",
     top_selling:"Top selling item",top_grossing:"Top grossing item",sales_word:"sales",
     connected_as:"Connected as {n}",updated_at:"Updated {t}",never:"never",now:"now",
-    loading:"loading…",empty_top:"No sales in period",empty_feed:"No sales yet",
+    loading:"loading…",loading_app:"Loading your sales…",
+    empty_top:"No sales in period",empty_feed:"No sales yet",
     connect_prompt:"Connect your account to see sales",new_sale:"New sale!",
     d_roblox:"View on Roblox",d_close:"Close",d_avg:"Avg price",
     d_first:"First sale",d_last:"Last sale",
@@ -414,6 +416,16 @@ function renderLegend(){
 /* ============================ carregar dados ============================= */
 function setStatus(msg){ $("#statusText").textContent=msg||""; }
 
+/* tela de carregamento (só na abertura/conexão, não a cada refresh) */
+function hideLoading(){
+  const o=$("#loadingOverlay"); if(!o || o.classList.contains("fade")) return;
+  o.classList.add("fade"); setTimeout(()=>o.classList.add("hidden"), 400);
+}
+function showLoading(){
+  const o=$("#loadingOverlay"); if(!o) return;
+  o.classList.remove("hidden","fade");
+}
+
 function applyDashboard(d){
   lastData=d; chartFull=d.chart; hiddenSeries=new Set();
   renderKpis(d.kpis); renderHighlights(d.highlights); renderMetrics(d.metrics);
@@ -421,6 +433,7 @@ function applyDashboard(d){
   renderLegend(); buildChart();
   setStatus(t("updated_at",{t:t("now")}));
   setAccount(true, d.user);
+  hideLoading();
 }
 
 async function loadDashboard(alert=false, refetch=true){
@@ -433,6 +446,7 @@ async function loadDashboard(alert=false, refetch=true){
     setStatus(t("err_"+({cookie:"cookie",group:"group",network:"network",
       no_group:"nogroup"}[d.error]||"network")));
     if(d.error==="cookie"){ cfg.connected=false; showDisconnected(); scheduleAuto(); }
+    hideLoading();
     return;
   }
   applyDashboard(d);
@@ -484,6 +498,7 @@ function showDisconnected(){
   renderTable([]); renderFeed([]);
   setStatus(t("connect_prompt")); setAccount(false);
   if(chartObj){ chartObj.destroy(); chartObj=null; }
+  hideLoading();
 }
 
 function setAccount(on, user){
@@ -566,7 +581,7 @@ async function doConnect(){
   closeModal("#connectModal");
   cfg=await api("boot"); applyLang(cfg.language); applyTheme(cfg.theme);
   period="30d"; setActivePeriod(); syncDateRange();
-  loadDashboard(); scheduleAuto();
+  showLoading(); loadDashboard(); scheduleAuto();
 }
 
 function openSettings(){
@@ -704,12 +719,19 @@ async function start(){
 }
 // start idempotente: dispara no pywebviewready (ponte pronta) e, como fallback,
 // no DOMContentLoaded — com um respiro quando o pywebview existe mas a api ainda não.
-let started=false;
-function boot(){ if(started) return; started=true; start(); }
+let started=false, bootPoll=null;
+function boot(){ if(started) return; started=true;
+  if(bootPoll){ clearInterval(bootPoll); bootPoll=null; } start(); }
+// app real: espera a ponte (window.pywebview.api) ficar pronta antes de carregar,
+// pra nunca piscar os dados de exemplo. Sem ponte em ~3s = preview no navegador (mock).
 window.addEventListener("pywebviewready", boot);
 document.addEventListener("DOMContentLoaded", ()=>{
-  if(window.pywebview && !(window.pywebview.api)) setTimeout(boot, 1500);
-  else boot();
+  if(window.pywebview && window.pywebview.api){ boot(); return; }
+  let waited=0;
+  bootPoll=setInterval(()=>{
+    if(window.pywebview && window.pywebview.api) boot();
+    else if((waited+=120) >= 3000) boot();
+  }, 120);
 });
 
 /* ============================ mock (preview) ============================= */

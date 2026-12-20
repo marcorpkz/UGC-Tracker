@@ -8,6 +8,19 @@
   --shadow:0 10px 30px rgba(0,0,0,.35);
 }
 
+/* ---- tela de carregamento ---- */
+.loading-overlay{position:fixed; inset:0; z-index:50; background:var(--bg);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;
+  transition:opacity .35s ease}
+.loading-overlay.fade{opacity:0; pointer-events:none}
+.loading-overlay .lo-brand{font-size:20px; font-weight:800; letter-spacing:.2px}
+.loading-overlay .lo-brand b{color:var(--accent)}
+.loading-overlay .lo-text{color:var(--dim); font-size:12px}
+.spinner{width:42px; height:42px; border-radius:50%;
+  border:3px solid var(--elev-hi); border-top-color:var(--accent);
+  animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
 /* ---- temas (variam o trio de accent; verde = padrão no :root) ---- */
 html[data-theme="cyan"]  {--accent:#2FD0C8; --accent-hi:#5FE0D8; --accent-dk:#1C8078}
 html[data-theme="blue"]  {--accent:#4FA9F0; --accent-hi:#78C2F7; --accent-dk:#2A6CA8}
