@@ -23,7 +23,7 @@ const STR = {
     connect_do:"Conectar",cancel:"Cancelar",settings_title:"Configurações",source:"Origem das vendas",
     owner_user:"Minha conta",owner_group:"Grupo",group_id:"ID do grupo",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
-    sound:"Som em novas vendas",toast:"Notificações",language:"Idioma",disconnect:"Desconectar",
+    sound:"Som em novas vendas",toast:"Notificações",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
     save:"Salvar",kpi_balance:"Saldo (Robux)",kpi_pending:"A liberar",kpi_revenue:"Receita (Robux)",
     kpi_sales:"Vendas",kpi_items:"Itens vendidos",funds_note:"saldo disponível",
     net_note:"saldo pendente de liberação",vs_prev:"vs. período anterior",
@@ -50,7 +50,7 @@ const STR = {
     export:"Export CSV",connect_title:"Connect Roblox account",connect_do:"Connect",cancel:"Cancel",
     settings_title:"Settings",source:"Sales source",owner_user:"My account",owner_group:"Group",
     group_id:"Group ID",interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
-    sound:"Sound on new sales",toast:"Notifications",language:"Language",disconnect:"Disconnect",
+    sound:"Sound on new sales",toast:"Notifications",theme:"Theme",language:"Language",disconnect:"Disconnect",
     save:"Save",kpi_balance:"Balance (Robux)",kpi_pending:"Pending",kpi_revenue:"Revenue (Robux)",
     kpi_sales:"Sales",kpi_items:"Items sold",funds_note:"available balance",
     net_note:"pending balance to be released",vs_prev:"vs. previous period",
@@ -119,6 +119,36 @@ let chartObj = null;
 let hiddenSeries = new Set();
 let lastData = null;
 let detailChart = null, detailMetric = "robux", detailData = null;
+
+/* =============================== temas ==================================== */
+const THEMES = [
+  {id:"green",  color:"#2FC896", pt:"Esmeralda", en:"Emerald"},
+  {id:"cyan",   color:"#2FD0C8", pt:"Ciano",     en:"Cyan"},
+  {id:"blue",   color:"#4FA9F0", pt:"Oceano",    en:"Ocean"},
+  {id:"purple", color:"#B57BF0", pt:"Ametista",  en:"Amethyst"},
+  {id:"pink",   color:"#F070A8", pt:"Rosa",      en:"Rose"},
+  {id:"amber",  color:"#E0A83D", pt:"Dourado",   en:"Gold"},
+];
+function applyTheme(id){
+  const ok = THEMES.some(x=>x.id===id) ? id : "green";
+  document.documentElement.setAttribute("data-theme", ok);
+}
+function renderThemeGrid(sel){
+  const box=$("#themeGrid"); if(!box) return; box.innerHTML="";
+  THEMES.forEach(th=>{
+    const b=el("button","swatch"+(th.id===sel?" active":""));
+    b.dataset.theme=th.id;
+    b.title=LANG==="pt"?th.pt:th.en;
+    b.innerHTML=`<span class="dot" style="background:${th.color}"></span>`
+      +`<span class="nm">${LANG==="pt"?th.pt:th.en}</span>`;
+    b.onclick=()=>{                 // pré-visualiza na hora; persiste ao Salvar
+      applyTheme(th.id);
+      document.querySelectorAll("#themeGrid .swatch")
+        .forEach(x=>x.classList.toggle("active", x===b));
+    };
+    box.appendChild(b);
+  });
+}
 
 /* =============================== i18n DOM ================================= */
 function applyI18n(){
@@ -534,7 +564,8 @@ async function doConnect(){
   if(res.error){ err.textContent=t("err_"+(res.error==="cookie"?"cookie":"network"));
     err.classList.remove("hidden"); return; }
   closeModal("#connectModal");
-  cfg=await api("boot"); applyLang(cfg.language); period="30d"; setActivePeriod(); syncDateRange();
+  cfg=await api("boot"); applyLang(cfg.language); applyTheme(cfg.theme);
+  period="30d"; setActivePeriod(); syncDateRange();
   loadDashboard(); scheduleAuto();
 }
 
@@ -546,17 +577,20 @@ function openSettings(){
   $("#toastToggle").checked=!!cfg.toast;
   setSeg("#ownerSeg","owner",cfg.owner_type);
   setSeg("#langSeg","lang",cfg.language);
+  renderThemeGrid(cfg.theme);
   $("#groupField").classList.toggle("hidden", cfg.owner_type!=="group");
   openModal("#settingsModal");
 }
 async function saveSettings(){
   const owner=$("#ownerSeg .active")?.dataset.owner||"user";
   const lang=$("#langSeg .active")?.dataset.lang||"pt";
+  const theme=$("#themeGrid .active")?.dataset.theme||"green";
   const patch={owner_type:owner, group_id:$("#groupInput").value.trim(),
     interval:parseInt($("#intervalInput").value)||5, auto_refresh:$("#autoRefresh").checked,
-    sound:$("#soundToggle").checked, toast:$("#toastToggle").checked, language:lang};
+    sound:$("#soundToggle").checked, toast:$("#toastToggle").checked, language:lang, theme:theme};
   cfg=await api("save_settings", patch);
-  applyLang(cfg.language); closeModal("#settingsModal"); loadDashboard(); scheduleAuto();
+  applyLang(cfg.language); applyTheme(cfg.theme);
+  closeModal("#settingsModal"); loadDashboard(); scheduleAuto();
 }
 
 function setSeg(sel, attr, val){
@@ -623,10 +657,10 @@ function wire(){
   $("#settingsBtn").onclick=openSettings;
   $("#connectGo").onclick=doConnect;
   $("#connectCancel").onclick=()=>closeModal("#connectModal");
-  $("#settingsCancel").onclick=()=>closeModal("#settingsModal");
+  $("#settingsCancel").onclick=()=>{ applyTheme(cfg.theme); closeModal("#settingsModal"); };
   $("#settingsSave").onclick=saveSettings;
   $("#disconnectBtn").onclick=async()=>{ await api("disconnect");
-    cfg=await api("boot"); closeModal("#settingsModal"); showDisconnected(); scheduleAuto(); };
+    cfg=await api("boot"); applyTheme(cfg.theme); closeModal("#settingsModal"); showDisconnected(); scheduleAuto(); };
   $("#ownerSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b)return;
     setSeg("#ownerSeg","owner",b.dataset.owner);
     $("#groupField").classList.toggle("hidden", b.dataset.owner!=="group"); });
@@ -661,7 +695,7 @@ async function checkUpdate(){
 async function start(){
   wire();
   cfg = await api("boot");
-  applyLang(cfg.language);
+  applyLang(cfg.language); applyTheme(cfg.theme);
   $("#verLabel").textContent = cfg.version || "";
   setActivePeriod(); syncDateRange();
   if(cfg.connected) loadDashboard(); else showDisconnected();
@@ -680,10 +714,14 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
 /* ============================ mock (preview) ============================= */
 function mock(method, args){
-  if(method==="boot"||method==="get_settings"||method==="save_settings")
-    return {language:"pt",owner_type:"group",group_id:"454",auto_refresh:true,interval:5,
+  if(method==="boot"||method==="get_settings")
+    return {language:"pt",theme:"green",owner_type:"group",group_id:"454",auto_refresh:true,interval:5,
       sound:true,toast:true,webhook_url:"",connected:true,version:"2.0.0",
       user:{id:1,name:"desnorte",display:"45s"}};
+  if(method==="save_settings")
+    return {language:"pt",theme:"green",owner_type:"group",group_id:"454",auto_refresh:true,interval:5,
+      sound:true,toast:true,webhook_url:"",connected:true,version:"2.0.0",
+      user:{id:1,name:"desnorte",display:"45s"}, ...(args[0]||{})};
   if(method==="connect") return {ok:true,user:{id:1,display:"45s"}};
   if(method==="disconnect") return {ok:true};
   if(method==="check_update") return null;

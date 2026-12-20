@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -120,8 +120,11 @@ def secret_load(blob):
 
 # ================================ configuração ===============================
 
+THEMES = ("green", "cyan", "blue", "purple", "pink", "amber")
+
 DEFAULT_CONFIG = {
     "language": "pt",
+    "theme": "green",
     "owner_type": "user",
     "group_id": "",
     "cookie_enc": "",
@@ -158,6 +161,8 @@ def load_config():
                 cfg[k] = v
     if cfg["language"] not in ("pt", "en"):
         cfg["language"] = "pt"
+    if cfg["theme"] not in THEMES:
+        cfg["theme"] = "green"
     if cfg["owner_type"] not in ("user", "group"):
         cfg["owner_type"] = "user"
     cfg["interval"] = min(max(cfg["interval"], MIN_INTERVAL), MAX_INTERVAL)
@@ -904,6 +909,7 @@ def disconnect():
 def safe_config():
     return {
         "language": config["language"],
+        "theme": config["theme"],
         "owner_type": config["owner_type"],
         "group_id": config["group_id"],
         "auto_refresh": config["auto_refresh"],
@@ -921,7 +927,7 @@ def safe_config():
 def set_config(patch):
     if not isinstance(patch, dict):
         return safe_config()
-    for k in ("language", "owner_type", "group_id", "webhook_url"):
+    for k in ("language", "theme", "owner_type", "group_id", "webhook_url"):
         if k in patch and isinstance(patch[k], str):
             config[k] = patch[k]
     for k in ("auto_refresh", "sound", "toast"):
@@ -935,6 +941,8 @@ def set_config(patch):
             pass
     if config["language"] not in ("pt", "en"):
         config["language"] = "pt"
+    if config["theme"] not in THEMES:
+        config["theme"] = "green"
     if config["owner_type"] not in ("user", "group"):
         config["owner_type"] = "user"
     save_config()

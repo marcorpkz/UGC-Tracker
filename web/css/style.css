@@ -8,6 +8,13 @@
   --shadow:0 10px 30px rgba(0,0,0,.35);
 }
 
+/* ---- temas (variam o trio de accent; verde = padrão no :root) ---- */
+html[data-theme="cyan"]  {--accent:#2FD0C8; --accent-hi:#5FE0D8; --accent-dk:#1C8078}
+html[data-theme="blue"]  {--accent:#4FA9F0; --accent-hi:#78C2F7; --accent-dk:#2A6CA8}
+html[data-theme="purple"]{--accent:#B57BF0; --accent-hi:#C99BF7; --accent-dk:#6E3FA8}
+html[data-theme="pink"]  {--accent:#F070A8; --accent-hi:#F79BC2; --accent-dk:#A83F6E}
+html[data-theme="amber"] {--accent:#E0A83D; --accent-hi:#F0C063; --accent-dk:#9A6E1E}
+
 *{box-sizing:border-box}
 html,body{height:100%}
 body{
@@ -122,6 +129,17 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
 .mtile .sub{color:var(--dim); font-size:11px; margin-top:4px; display:flex; gap:4px;
   align-items:center; flex-wrap:wrap}
 .mtile .sub svg{width:12px; height:12px}
+
+/* ---- seletor de tema ---- */
+.theme-grid{display:flex; gap:12px; flex-wrap:wrap; margin-top:2px}
+.swatch{display:flex; flex-direction:column; align-items:center; gap:5px;
+  background:none; border:none; cursor:pointer; padding:2px}
+.swatch .dot{width:30px; height:30px; border-radius:50%;
+  border:2px solid var(--border); transition:border-color .15s, transform .12s}
+.swatch:hover .dot{transform:translateY(-2px)}
+.swatch.active .dot{border-color:var(--txt)}
+.swatch .nm{font-size:10px; color:var(--dim); font-weight:600}
+.swatch.active .nm{color:var(--txt2)}
 
 /* ---- highlights ---- */
 .highlight-row{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px}
