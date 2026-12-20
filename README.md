@@ -83,7 +83,7 @@ with PyInstaller. Click **More info → Run anyway**. The full source code is in
 git clone https://github.com/marcorpkz/UGC-Tracker.git
 cd UGC-Tracker
 pip install -r requirements.txt
-python ugc_tracker.py
+python ugc_web.py
 ```
 
 To build the `.exe`: `pip install pyinstaller` and run `build.bat` (the file lands in `dist/`).

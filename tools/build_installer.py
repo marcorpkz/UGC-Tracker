@@ -18,7 +18,7 @@ BUILD = os.path.join(ROOT, "build")
 def find_main():
     if len(sys.argv) > 1:
         return os.path.join(ROOT, sys.argv[1])
-    for cand in ("ugc_tracker.py", "sniper_dashboard.py"):
+    for cand in ("ugc_core.py", "ugc_web.py"):
         p = os.path.join(ROOT, cand)
         if os.path.exists(p):
             return p

@@ -9,7 +9,7 @@ OUTPUT = os.path.join(ROOT, "build", "version_info.txt")
 def read_constant(text, name):
     match = re.search(rf'^{name}\s*=\s*"([^"]+)"', text, re.MULTILINE)
     if not match:
-        raise SystemExit(f"{name} nao encontrado em ugc_tracker.py")
+        raise SystemExit(f"{name} nao encontrado em ugc_core.py")
     return match.group(1)
 
 
