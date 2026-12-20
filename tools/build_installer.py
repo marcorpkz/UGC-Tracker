@@ -40,7 +40,7 @@ def main():
     name = const(text, "APP_NAME")
     version = const(text, "APP_VERSION")
     repo = const(text, "GITHUB_REPO", "")
-    accent = const(text, "ACCENT", "#2FC896")
+    accent = const(text, "ACCENT", "") or const(text, "RED", "#2FC896")
     key = re.sub(r"[^A-Za-z0-9]", "", name)
 
     app_exe = f"{name}.exe"
