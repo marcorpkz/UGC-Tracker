@@ -15,3 +15,5 @@ Thumbs.db
 config.json
 config.json.tmp
 thumbs/
+details_cache.json
+details_cache.json.tmp

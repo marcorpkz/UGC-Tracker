@@ -51,7 +51,7 @@ SEMI = "Segoe UI Semibold"
 MONO = "Consolas"
 
 APP_NAME = "UGC Tracker 45s"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 APP_ID = "45s.UGCTracker"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -65,6 +65,7 @@ else:
 
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 THUMB_DIR = os.path.join(BASE_DIR, "thumbs")
+DETAILS_FILE = os.path.join(BASE_DIR, "details_cache.json")
 RESOURCE_DIR = getattr(sys, "_MEIPASS", BASE_DIR)
 ICON_ICO = os.path.join(RESOURCE_DIR, "assets", "icon.ico")
 
@@ -74,6 +75,31 @@ GROUP_TX_URL = "https://economy.roblox.com/v2/groups/{id}/transactions"
 USER_SUMMARY_URL = "https://economy.roblox.com/v2/users/{id}/revenue/summary/{tf}"
 GROUP_SUMMARY_URL = "https://economy.roblox.com/v2/groups/{id}/revenue/summary/{tf}"
 THUMB_URL = "https://thumbnails.roblox.com/v1/assets"
+ASSET_DETAILS_URL = "https://economy.roblox.com/v2/assets/{id}/details"
+
+# AssetTypeId -> (tipo, categoria) para os itens de avatar mais comuns
+ASSET_TYPES = {
+    2: ("T-Shirt", "Clothing"), 11: ("Shirt", "Clothing"), 12: ("Pants", "Clothing"),
+    8: ("Hat", "Head Accessories"),
+    41: ("Hair", "Hair Accessories"),
+    42: ("Face", "Face Accessories"),
+    43: ("Neck", "Neck Accessories"),
+    44: ("Shoulder", "Shoulder Accessories"),
+    45: ("Front", "Front Accessories"),
+    46: ("Back", "Back Accessories"),
+    47: ("Waist", "Waist Accessories"),
+    17: ("Head", "Avatar Body"), 18: ("Face", "Avatar Body"),
+    27: ("Torso", "Avatar Body"), 28: ("Right Arm", "Avatar Body"),
+    29: ("Left Arm", "Avatar Body"), 30: ("Left Leg", "Avatar Body"),
+    31: ("Right Leg", "Avatar Body"), 32: ("Package", "Bundles"),
+    19: ("Gear", "Gear"),
+    64: ("T-Shirt Accessory", "Clothing"), 65: ("Shirt Accessory", "Clothing"),
+    66: ("Pants Accessory", "Clothing"), 67: ("Jacket Accessory", "Clothing"),
+    68: ("Sweater Accessory", "Clothing"), 69: ("Shorts Accessory", "Clothing"),
+    70: ("Left Shoe", "Clothing"), 71: ("Right Shoe", "Clothing"),
+    72: ("Dress Skirt Accessory", "Clothing"),
+    61: ("Emote", "Animations"),
+}
 
 PERIODS = ("today", "7d", "30d")
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
@@ -221,6 +247,7 @@ STRINGS = {
         "top_title": "Itens mais vendidos",
         "top_empty": "Nenhuma venda ainda neste período",
         "col_sales": "vendas",
+        "loading_item": "carregando…",
         "total": "Total",
         "other": "Outros",
 
@@ -319,6 +346,7 @@ STRINGS = {
         "top_title": "Best sellers",
         "top_empty": "No sales yet in this period",
         "col_sales": "sales",
+        "loading_item": "loading…",
         "total": "Total",
         "other": "Others",
 
@@ -602,6 +630,72 @@ def get_thumb(item_id, size, radius=10):
     return cimg
 
 
+# ========================== detalhes do item =================================
+
+def load_details():
+    try:
+        with open(DETAILS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+_details = load_details()   # id(str) -> {"type","category","created"}
+
+
+def save_details():
+    try:
+        tmp = DETAILS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_details, f, ensure_ascii=False)
+        os.replace(tmp, DETAILS_FILE)
+    except OSError:
+        pass
+
+
+def fetch_details(cookie, item_ids):
+    ids = [str(i) for i in dict.fromkeys(item_ids) if i and str(i) not in _details]
+    if not ids:
+        return
+    s = roblox_session(cookie)
+    got = False
+    for i in ids[:60]:
+        try:
+            r = s.get(ASSET_DETAILS_URL.format(id=i), timeout=15)
+            if r.status_code == 429:
+                break
+            if r.status_code in (400, 403, 404):
+                _details[i] = {"type": "", "category": "", "created": ""}
+                got = True
+                continue
+            if r.status_code >= 400:
+                continue
+            d = r.json()
+            tlabel, cat = ASSET_TYPES.get(d.get("AssetTypeId"), ("Item", "Other"))
+            _details[i] = {"type": tlabel, "category": cat,
+                           "created": d.get("Created") or ""}
+            got = True
+        except (requests.RequestException, ValueError):
+            continue
+    if got:
+        save_details()
+        events.put(("details_ready",))
+
+
+def fmt_created(iso):
+    if not iso:
+        return ""
+    try:
+        dt = parse_created(iso)
+        return dt.strftime("%d/%m/%Y") if config["language"] == "pt" \
+            else dt.strftime("%b %d, %Y")
+    except Exception:
+        return ""
+
+
 # ============================= trabalho em thread ============================
 
 events = queue.Queue()
@@ -768,6 +862,7 @@ def summarize(records, period):
     cur = {"sales": 0, "revenue": 0, "pending": 0, "items": set()}
     prev = {"sales": 0, "revenue": 0}
     per_item = {}
+    per_item_prev = {}
     for r in records:
         local = r["created"].astimezone()
         if local >= start:
@@ -782,7 +877,14 @@ def summarize(records, period):
         elif prev_start <= local < start:
             prev["sales"] += 1
             prev["revenue"] += r["amount"]
+            pit = per_item_prev.setdefault(r["item"], {"sales": 0, "revenue": 0})
+            pit["sales"] += 1
+            pit["revenue"] += r["amount"]
     cur["items"] = len(cur["items"])
+    for name, v in per_item.items():
+        old = per_item_prev.get(name, {"sales": 0, "revenue": 0})
+        v["d_sales"] = delta_pct(v["sales"], old["sales"])
+        v["d_revenue"] = delta_pct(v["revenue"], old["revenue"])
     top = sorted(per_item.items(), key=lambda kv: (kv[1]["revenue"], kv[1]["sales"]),
                  reverse=True)
     return cur, prev, top
@@ -1143,6 +1245,13 @@ def _id_by_name():
     return out
 
 
+def _delta_bits(pct):
+    if pct is None:
+        return "", DIM
+    arrow = "▲" if pct >= 0 else "▼"
+    return f"{arrow}{abs(pct):.0f}%", (POS if pct >= 0 else NEG)
+
+
 def render_top(top):
     for w in top_list.winfo_children():
         w.destroy()
@@ -1150,7 +1259,6 @@ def render_top(top):
         ctk.CTkLabel(top_list, text=tr("top_empty"), text_color=DIM,
                      font=font(12)).grid(row=0, column=0, pady=30, padx=12)
         return
-    peak = max(v["revenue"] for _, v in top) or 1
     ids = _id_by_name()
     for i, (name, v) in enumerate(top[:12]):
         rowf = ctk.CTkFrame(top_list, fg_color=SURFACE_2, corner_radius=12)
@@ -1158,24 +1266,37 @@ def render_top(top):
         rowf.grid_columnconfigure(2, weight=1)
         ctk.CTkLabel(rowf, text=str(i + 1), text_color=DIM if i > 2 else ACCENT,
                      font=font(13, "bold"), width=20).grid(
-            row=0, column=0, rowspan=3, padx=(12, 2), pady=10)
+            row=0, column=0, rowspan=2, padx=(12, 2), pady=10)
         thumb_widget(rowf, ids.get(name), 46, 11).grid(
-            row=0, column=1, rowspan=3, padx=(4, 12), pady=10)
+            row=0, column=1, rowspan=2, padx=(4, 12), pady=10)
+
         ctk.CTkLabel(rowf, text=name, text_color=TXT, font=font(13, "bold"),
                      anchor="w").grid(row=0, column=2, sticky="w", pady=(11, 0))
-        ctk.CTkLabel(rowf, text=f"{ROBUX} {fmt_int(v['revenue'])}",
-                     text_color=ACCENT, font=font(13, "bold"), anchor="e").grid(
-            row=0, column=3, sticky="e", padx=(6, 14), pady=(11, 0))
-        bar_bg = ctk.CTkFrame(rowf, fg_color=ELEV, height=6, corner_radius=3)
-        bar_bg.grid(row=1, column=2, columnspan=2, sticky="ew", padx=(0, 14),
-                    pady=(6, 0))
-        bar_bg.grid_propagate(False)
-        frac = max(0.04, v["revenue"] / peak)
-        ctk.CTkFrame(bar_bg, fg_color=ACCENT_DK, height=6, corner_radius=3).place(
-            relx=0, rely=0, relwidth=frac, relheight=1)
-        ctk.CTkLabel(rowf, text=f"{fmt_int(v['sales'])} {tr('col_sales')}",
-                     text_color=DIM, font=font(10), anchor="w").grid(
-            row=2, column=2, columnspan=2, sticky="w", padx=(0, 14), pady=(3, 11))
+        det = _details.get(str(ids.get(name)), {})
+        bits = [b for b in (det.get("type"), det.get("category"),
+                            fmt_created(det.get("created"))) if b]
+        sub = "  ·  ".join(bits) if bits else tr("loading_item")
+        ctk.CTkLabel(rowf, text=sub, text_color=DIM, font=font(10),
+                     anchor="w").grid(row=1, column=2, sticky="w", pady=(0, 11))
+
+        metrics = ctk.CTkFrame(rowf, fg_color="transparent")
+        metrics.grid(row=0, column=3, rowspan=2, sticky="e", padx=(6, 14))
+        rev = ctk.CTkFrame(metrics, fg_color="transparent")
+        rev.pack(anchor="e", pady=(1, 0))
+        dtxt, dcol = _delta_bits(v.get("d_revenue"))
+        if dtxt:
+            ctk.CTkLabel(rev, text=dtxt, text_color=dcol,
+                         font=font(10, "bold")).pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(rev, text=f"{ROBUX} {fmt_int(v['revenue'])}", text_color=ACCENT,
+                     font=font(13, "bold")).pack(side="left")
+        sal = ctk.CTkFrame(metrics, fg_color="transparent")
+        sal.pack(anchor="e", pady=(2, 1))
+        stxt, scol = _delta_bits(v.get("d_sales"))
+        if stxt:
+            ctk.CTkLabel(sal, text=stxt, text_color=scol,
+                         font=font(10, "bold")).pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(sal, text=f"{fmt_int(v['sales'])} {tr('col_sales')}",
+                     text_color=DIM, font=font(11)).pack(side="left")
 
 
 def render_feed():
@@ -1782,14 +1903,20 @@ def pump():
                     config["last_alert_id"] = max(last_alert, max_id)
                     save_config()
             render()
-            missing = [r["item_id"] for r in records
-                       if r["item_id"] and r["item_id"] not in _thumb_raw]
-            if missing and state["cookie"]:
-                threading.Thread(target=fetch_thumbs,
-                                 args=(state["cookie"], missing),
-                                 daemon=True).start()
+            item_ids = [r["item_id"] for r in records if r["item_id"]]
+            if item_ids and state["cookie"]:
+                missing_thumbs = [i for i in item_ids if i not in _thumb_raw]
+                if missing_thumbs:
+                    threading.Thread(target=fetch_thumbs,
+                                     args=(state["cookie"], missing_thumbs),
+                                     daemon=True).start()
+                missing_det = [i for i in item_ids if str(i) not in _details]
+                if missing_det:
+                    threading.Thread(target=fetch_details,
+                                     args=(state["cookie"], missing_det),
+                                     daemon=True).start()
 
-        elif kind == "thumbs_ready":
+        elif kind in ("thumbs_ready", "details_ready"):
             if state["records"]:
                 _, _, top = summarize(state["records"], state["period"])
                 render_top(top)
