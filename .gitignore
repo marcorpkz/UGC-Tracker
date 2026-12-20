@@ -14,3 +14,4 @@ Thumbs.db
 *.log
 config.json
 config.json.tmp
+thumbs/

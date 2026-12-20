@@ -11,9 +11,11 @@ import webbrowser
 from xml.sax.saxutils import escape as xml_escape
 from datetime import datetime, timezone, timedelta
 
+import io
 import tkinter as tk
 import customtkinter as ctk
 import requests
+from PIL import Image, ImageDraw
 
 
 ctk.set_appearance_mode("dark")
@@ -37,13 +39,19 @@ POS = "#35C88C"
 NEG = "#E5565B"
 WARN = "#E0A64B"
 BLUE = "#6E8BFF"
+BLUE_SOFT = "#12172A"
+CYAN = "#3FC5E0"
+MAGENTA = "#C56BE6"
+PURPLE = "#8B7BE8"
+TOTAL_COLOR = BLUE
+SERIES_COLORS = [POS, MAGENTA, WARN, CYAN, NEG, PURPLE]
 
 FONT = "Segoe UI"
 SEMI = "Segoe UI Semibold"
 MONO = "Consolas"
 
 APP_NAME = "UGC Tracker 45s"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_ID = "45s.UGCTracker"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -56,12 +64,16 @@ else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
+THUMB_DIR = os.path.join(BASE_DIR, "thumbs")
 RESOURCE_DIR = getattr(sys, "_MEIPASS", BASE_DIR)
 ICON_ICO = os.path.join(RESOURCE_DIR, "assets", "icon.ico")
 
 AUTH_URL = "https://users.roblox.com/v1/users/authenticated"
 USER_TX_URL = "https://economy.roblox.com/v2/users/{id}/transactions"
 GROUP_TX_URL = "https://economy.roblox.com/v2/groups/{id}/transactions"
+USER_SUMMARY_URL = "https://economy.roblox.com/v2/users/{id}/revenue/summary/{tf}"
+GROUP_SUMMARY_URL = "https://economy.roblox.com/v2/groups/{id}/revenue/summary/{tf}"
+THUMB_URL = "https://thumbnails.roblox.com/v1/assets"
 
 PERIODS = ("today", "7d", "30d")
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
@@ -200,7 +212,7 @@ STRINGS = {
         "kpi_pending": "A liberar",
         "kpi_items": "Itens vendidos",
         "vs_prev": "vs. período anterior",
-        "net_note": "valor líquido, já sem a taxa",
+        "net_note": "saldo pendente de liberação",
 
         "chart_title": "Receita por dia",
         "chart_sub": "Últimos {n} dias",
@@ -209,6 +221,8 @@ STRINGS = {
         "top_title": "Itens mais vendidos",
         "top_empty": "Nenhuma venda ainda neste período",
         "col_sales": "vendas",
+        "total": "Total",
+        "other": "Outros",
 
         "feed_title": "Vendas recentes",
         "feed_empty": "As vendas vão aparecer aqui assim que acontecerem",
@@ -296,7 +310,7 @@ STRINGS = {
         "kpi_pending": "Pending",
         "kpi_items": "Items sold",
         "vs_prev": "vs. previous period",
-        "net_note": "net value, fee already removed",
+        "net_note": "pending balance to be released",
 
         "chart_title": "Revenue per day",
         "chart_sub": "Last {n} days",
@@ -305,6 +319,8 @@ STRINGS = {
         "top_title": "Best sellers",
         "top_empty": "No sales yet in this period",
         "col_sales": "sales",
+        "total": "Total",
+        "other": "Others",
 
         "feed_title": "Recent sales",
         "feed_empty": "Sales will show up here as they happen",
@@ -468,6 +484,124 @@ def fetch_transactions(cookie, owner_type, owner_id):
     return records
 
 
+def fetch_pending(cookie, owner_type, owner_id):
+    # "Pending Robux" é um saldo corrente (igual ao da aba Revenue do Roblox),
+    # não a soma das transações do período. Vem do endpoint de revenue summary.
+    s = roblox_session(cookie)
+    base = GROUP_SUMMARY_URL if owner_type == "group" else USER_SUMMARY_URL
+    url = base.format(id=owner_id, tf="Year")
+    try:
+        r = s.get(url, timeout=15)
+        if r.status_code in (401, 403, 404):
+            return None
+        r.raise_for_status()
+        data = r.json()
+        if isinstance(data, dict) and data.get("pendingRobux") is not None:
+            return int(data.get("pendingRobux") or 0)
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
+# ============================== thumbnails ===================================
+
+_thumb_raw = {}        # item_id -> PIL.Image (RGBA original)
+_thumb_cache = {}      # (item_id, size) -> ctk.CTkImage já recortada
+
+
+def _disk_path(tid):
+    return os.path.join(THUMB_DIR, f"{tid}.png")
+
+
+def _disk_save(tid, content):
+    try:
+        os.makedirs(THUMB_DIR, exist_ok=True)
+        with open(_disk_path(tid), "wb") as f:
+            f.write(content)
+    except OSError:
+        pass
+
+
+def _disk_load(tid):
+    p = _disk_path(tid)
+    if os.path.exists(p):
+        try:
+            return Image.open(p).convert("RGBA")
+        except Exception:
+            return None
+    return None
+
+
+def fetch_thumbs(cookie, item_ids):
+    ids = [i for i in dict.fromkeys(item_ids) if i and i not in _thumb_raw]
+    if not ids:
+        return
+    got = False
+    # primeiro o cache em disco
+    missing = []
+    for i in ids:
+        img = _disk_load(i)
+        if img is not None:
+            _thumb_raw[i] = img
+            got = True
+        else:
+            missing.append(i)
+    # depois a API do Roblox
+    if missing:
+        s = roblox_session(cookie)
+        for start in range(0, len(missing), 100):
+            chunk = missing[start:start + 100]
+            try:
+                r = s.get(THUMB_URL, params={
+                    "assetIds": ",".join(str(i) for i in chunk),
+                    "size": "150x150", "format": "Png", "isCircular": "false"},
+                    timeout=15)
+                r.raise_for_status()
+                rows = r.json().get("data", [])
+            except (requests.RequestException, ValueError):
+                continue
+            for entry in rows:
+                tid = entry.get("targetId")
+                src = entry.get("imageUrl")
+                if entry.get("state") != "Completed" or not src or not tid:
+                    continue
+                try:
+                    raw = requests.get(src, timeout=15)
+                    raw.raise_for_status()
+                    _thumb_raw[tid] = Image.open(io.BytesIO(raw.content)).convert("RGBA")
+                    _disk_save(tid, raw.content)
+                    got = True
+                except Exception:
+                    continue
+    if got:
+        events.put(("thumbs_ready",))
+
+
+def _round_img(img, size, radius):
+    img = img.resize((size, size), Image.LANCZOS)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1),
+                                           radius=radius, fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(img, (0, 0), mask)
+    return out
+
+
+def get_thumb(item_id, size, radius=10):
+    if not item_id:
+        return None
+    key = (item_id, size)
+    if key in _thumb_cache:
+        return _thumb_cache[key]
+    base = _thumb_raw.get(item_id)
+    if base is None:
+        return None
+    img = _round_img(base, size, radius)
+    cimg = ctk.CTkImage(light_image=img, dark_image=img, size=(size, size))
+    _thumb_cache[key] = cimg
+    return cimg
+
+
 # ============================= trabalho em thread ============================
 
 events = queue.Queue()
@@ -489,7 +623,8 @@ def worker_connect(cookie):
 def worker_fetch(cookie, owner_type, owner_id):
     try:
         records = fetch_transactions(cookie, owner_type, owner_id)
-        events.put(("data_ok", records))
+        pending = fetch_pending(cookie, owner_type, owner_id)
+        events.put(("data_ok", records, pending))
     except PermissionError as e:
         events.put(("data_fail", tr("err_group") if str(e) == "group" else tr("err_cookie")))
     except requests.RequestException:
@@ -753,7 +888,9 @@ state = {
     "records": [],
     "period": "today",
     "last_updated": None,
+    "pending_balance": None,
 }
+chart_model = {}
 kpi_vals = {}
 toast_stack = []
 
@@ -890,8 +1027,11 @@ ctk.CTkLabel(chart_head, text=tr("chart_sub", n=CHART_DAYS), text_color=DIM,
              font=font(11)).grid(row=1, column=0, sticky="w", pady=(1, 0))
 
 chart_canvas = tk.Canvas(chart_card, bg=SURFACE, highlightthickness=0, bd=0)
-chart_canvas.grid(row=1, column=0, sticky="nsew", padx=14, pady=(8, 14))
+chart_canvas.grid(row=1, column=0, sticky="nsew", padx=14, pady=(8, 4))
 chart_canvas.bind("<Configure>", lambda e: draw_chart())
+
+chart_legend = ctk.CTkFrame(chart_card, fg_color="transparent")
+chart_legend.grid(row=2, column=0, sticky="w", padx=22, pady=(0, 14))
 
 # ---- itens + feed ----
 bottom = ctk.CTkFrame(content, fg_color="transparent")
@@ -963,17 +1103,44 @@ def render():
     set_delta(kpi_vals["sales"][1], cur["sales"], prev["sales"])
     kpi_vals["revenue"][0].configure(text=fmt_int(cur["revenue"]))
     set_delta(kpi_vals["revenue"][1], cur["revenue"], prev["revenue"])
-    kpi_vals["pending"][0].configure(text=fmt_int(cur["pending"]))
+    pend = state["pending_balance"]
+    if pend is None:
+        pend = cur["pending"]
+    kpi_vals["pending"][0].configure(text=fmt_int(pend))
     kpi_vals["items"][0].configure(text=fmt_int(cur["items"]))
     kpi_vals["items"][1].configure(text=tr("vs_prev"), text_color=DIM)
     set_delta_items(top)
     render_top(top)
     render_feed()
+    build_chart_data()
+    render_legend()
     draw_chart()
 
 
 def set_delta_items(top):
     pass
+
+
+def thumb_widget(parent, item_id, size, radius=10):
+    img = get_thumb(item_id, size, radius)
+    if img is not None:
+        return ctk.CTkLabel(parent, text="", image=img, width=size, height=size)
+    ph = ctk.CTkFrame(parent, fg_color=ELEV, width=size, height=size,
+                      corner_radius=radius)
+    ph.grid_propagate(False)
+    ph.pack_propagate(False)
+    ctk.CTkLabel(ph, text=ROBUX, text_color=FAINT,
+                 font=font(int(size * 0.42))).place(relx=0.5, rely=0.5,
+                                                    anchor="center")
+    return ph
+
+
+def _id_by_name():
+    out = {}
+    for r in state["records"]:
+        if r["item"] not in out and r["item_id"]:
+            out[r["item"]] = r["item_id"]
+    return out
 
 
 def render_top(top):
@@ -984,27 +1151,31 @@ def render_top(top):
                      font=font(12)).grid(row=0, column=0, pady=30, padx=12)
         return
     peak = max(v["revenue"] for _, v in top) or 1
+    ids = _id_by_name()
     for i, (name, v) in enumerate(top[:12]):
-        rowf = ctk.CTkFrame(top_list, fg_color="transparent")
-        rowf.grid(row=i, column=0, sticky="ew", padx=10, pady=5)
-        rowf.grid_columnconfigure(0, weight=1)
-        head = ctk.CTkFrame(rowf, fg_color="transparent")
-        head.grid(row=0, column=0, sticky="ew")
-        head.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(head, text=name, text_color=TXT, font=font(13, "bold"),
-                     anchor="w").grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(head, text=fmt_int(v["revenue"]), text_color=ACCENT,
-                     font=font(13, "bold"), anchor="e").grid(row=0, column=1, sticky="e")
+        rowf = ctk.CTkFrame(top_list, fg_color=SURFACE_2, corner_radius=12)
+        rowf.grid(row=i, column=0, sticky="ew", padx=8, pady=4)
+        rowf.grid_columnconfigure(2, weight=1)
+        ctk.CTkLabel(rowf, text=str(i + 1), text_color=DIM if i > 2 else ACCENT,
+                     font=font(13, "bold"), width=20).grid(
+            row=0, column=0, rowspan=3, padx=(12, 2), pady=10)
+        thumb_widget(rowf, ids.get(name), 46, 11).grid(
+            row=0, column=1, rowspan=3, padx=(4, 12), pady=10)
+        ctk.CTkLabel(rowf, text=name, text_color=TXT, font=font(13, "bold"),
+                     anchor="w").grid(row=0, column=2, sticky="w", pady=(11, 0))
+        ctk.CTkLabel(rowf, text=f"{ROBUX} {fmt_int(v['revenue'])}",
+                     text_color=ACCENT, font=font(13, "bold"), anchor="e").grid(
+            row=0, column=3, sticky="e", padx=(6, 14), pady=(11, 0))
         bar_bg = ctk.CTkFrame(rowf, fg_color=ELEV, height=6, corner_radius=3)
-        bar_bg.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        bar_bg.grid(row=1, column=2, columnspan=2, sticky="ew", padx=(0, 14),
+                    pady=(6, 0))
         bar_bg.grid_propagate(False)
-        bar_bg.grid_columnconfigure(0, weight=1)
         frac = max(0.04, v["revenue"] / peak)
-        fill = ctk.CTkFrame(bar_bg, fg_color=ACCENT_DK, height=6, corner_radius=3)
-        fill.place(relx=0, rely=0, relwidth=frac, relheight=1)
+        ctk.CTkFrame(bar_bg, fg_color=ACCENT_DK, height=6, corner_radius=3).place(
+            relx=0, rely=0, relwidth=frac, relheight=1)
         ctk.CTkLabel(rowf, text=f"{fmt_int(v['sales'])} {tr('col_sales')}",
                      text_color=DIM, font=font(10), anchor="w").grid(
-            row=2, column=0, sticky="w", pady=(3, 0))
+            row=2, column=2, columnspan=2, sticky="w", padx=(0, 14), pady=(3, 11))
 
 
 def render_feed():
@@ -1019,9 +1190,8 @@ def render_feed():
         rowf = ctk.CTkFrame(feed_list, fg_color=SURFACE_2, corner_radius=10)
         rowf.grid(row=i, column=0, sticky="ew", padx=8, pady=4)
         rowf.grid_columnconfigure(1, weight=1)
-        dot = ctk.CTkLabel(rowf, text="●", text_color=WARN if r["pending"] else ACCENT,
-                           font=font(12), width=16)
-        dot.grid(row=0, column=0, rowspan=2, padx=(12, 6), pady=10)
+        thumb_widget(rowf, r["item_id"], 42, 10).grid(
+            row=0, column=0, rowspan=2, padx=(10, 12), pady=8)
         ctk.CTkLabel(rowf, text=r["item"], text_color=TXT, font=font(13, "bold"),
                      anchor="w").grid(row=0, column=1, sticky="w", pady=(10, 0))
         meta = rel_time(r["created"])
@@ -1031,9 +1201,78 @@ def render_feed():
             meta += "   ·   " + tr("pending_tag")
         ctk.CTkLabel(rowf, text=meta, text_color=DIM, font=font(11),
                      anchor="w").grid(row=1, column=1, sticky="w", pady=(0, 10))
-        ctk.CTkLabel(rowf, text=f"+{fmt_int(r['amount'])}", text_color=ACCENT,
+        ctk.CTkLabel(rowf, text=f"+{fmt_int(r['amount'])}",
+                     text_color=WARN if r["pending"] else ACCENT,
                      font=font(14, "bold"), anchor="e").grid(
             row=0, column=2, rowspan=2, sticky="e", padx=16)
+
+
+# ---------------------------------- gráfico ----------------------------------
+
+def build_chart_data():
+    days = CHART_DAYS
+    today = datetime.now().astimezone().date()
+    dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
+    idx = {d: k for k, d in enumerate(dates)}
+    totals = [0] * days
+    per_item = {}
+    for r in state["records"]:
+        d = r["created"].astimezone().date()
+        k = idx.get(d)
+        if k is None:
+            continue
+        totals[k] += r["amount"]
+        per_item.setdefault(r["item"], [0] * days)
+        per_item[r["item"]][k] += r["amount"]
+    ranked = sorted(per_item.items(), key=lambda kv: sum(kv[1]), reverse=True)
+    series = [(tr("total"), TOTAL_COLOR, totals, True)]
+    for i, (name, vals) in enumerate(ranked[:5]):
+        series.append((name, SERIES_COLORS[i % len(SERIES_COLORS)], vals, False))
+    if len(ranked) > 5:
+        other = [0] * days
+        for _, vals in ranked[5:]:
+            for k in range(days):
+                other[k] += vals[k]
+        series.append((tr("other"), PURPLE, other, False))
+    chart_model["dates"] = dates
+    chart_model["series"] = series
+    chart_model["peak"] = max(totals) if totals else 0
+
+
+def render_legend():
+    for w in chart_legend.winfo_children():
+        w.destroy()
+    for name, color, _vals, _is_total in chart_model.get("series", []):
+        chip = ctk.CTkFrame(chart_legend, fg_color="transparent")
+        chip.pack(side="left", padx=(0, 14))
+        ctk.CTkLabel(chip, text="●", text_color=color,
+                     font=font(12)).pack(side="left", padx=(0, 5))
+        disp = name if len(name) <= 22 else name[:21] + "…"
+        ctk.CTkLabel(chip, text=disp, text_color=TXT2,
+                     font=font(11)).pack(side="left")
+
+
+def _smooth(points, steps=16):
+    # Catmull-Rom: curva suave que passa por todos os pontos, sem artefatos
+    if len(points) < 3:
+        return points
+    pts = [points[0]] + points + [points[-1]]
+    out = []
+    for i in range(1, len(pts) - 2):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
+        for t in range(steps):
+            u = t / steps
+            u2 = u * u
+            u3 = u2 * u
+            x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * u
+                       + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * u2
+                       + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * u3)
+            y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * u
+                       + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2
+                       + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * u3)
+            out.append((x, y))
+    out.append(points[-1])
+    return out
 
 
 def draw_chart():
@@ -1043,19 +1282,27 @@ def draw_chart():
     h = c.winfo_height()
     if w < 40 or h < 40:
         return
-    series = daily_series(state["records"], CHART_DAYS)
-    values = [v for _, v in series]
+    dates = chart_model.get("dates") or []
+    series = chart_model.get("series") or []
+    peak = chart_model.get("peak", 0)
     pad_l, pad_r, pad_t, pad_b = 52, 16, 16, 30
     plot_w = w - pad_l - pad_r
     plot_h = h - pad_t - pad_b
-    peak = max(values) if values else 0
 
-    if peak <= 0:
+    if peak <= 0 or not series:
         c.create_text(w / 2, h / 2, text=tr("chart_empty"), fill=DIM,
                       font=(FONT, 12))
         return
 
-    # gridlines + eixo Y
+    n = len(dates)
+
+    def px(i):
+        return pad_l + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
+
+    def py(v):
+        y = pad_t + plot_h * (1 - (v / peak if peak else 0))
+        return min(pad_t + plot_h, max(pad_t, y))
+
     for i in range(4):
         gy = pad_t + plot_h * i / 3
         c.create_line(pad_l, gy, w - pad_r, gy, fill=HAIR)
@@ -1063,36 +1310,29 @@ def draw_chart():
         c.create_text(pad_l - 10, gy, text=fmt_int(val), fill=DIM,
                       font=(FONT, 9), anchor="e")
 
-    n = len(series)
-    def px(i):
-        return pad_l + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
-    def py(v):
-        return pad_t + plot_h * (1 - (v / peak if peak else 0))
-
-    pts = [(px(i), py(v)) for i, v in enumerate(values)]
-
-    # área
-    area = [(pad_l, pad_t + plot_h)] + pts + [(px(n - 1), pad_t + plot_h)]
-    c.create_polygon(area, fill=ACCENT_SOFT, outline="")
-
-    # linha
-    flat = []
-    for x, y in pts:
-        flat += [x, y]
-    if len(flat) >= 4:
-        c.create_line(*flat, fill=ACCENT, width=2)
-
-    # pontos + rótulos de data
-    for i, (x, y) in enumerate(pts):
-        if i == n - 1:
-            c.create_oval(x - 5, y - 5, x + 5, y + 5, fill=SURFACE,
-                          outline=ACCENT_HI, width=2)
-        elif values[i] > 0:
-            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill=ACCENT, outline="")
-        d = series[i][0]
+    for i, d in enumerate(dates):
         if n <= 15 or i % 2 == 0:
-            c.create_text(x, h - pad_b + 14, text=d.strftime("%d/%m"), fill=DIM,
-                          font=(FONT, 8))
+            c.create_text(px(i), h - pad_b + 14, text=d.strftime("%d/%m"),
+                          fill=DIM, font=(FONT, 8))
+
+    # itens primeiro, total por cima
+    for name, color, vals, is_total in sorted(series, key=lambda s: s[3]):
+        pts = [(px(i), py(v)) for i, v in enumerate(vals)]
+        sm = _smooth(pts)
+        sm = [(x, min(pad_t + plot_h, max(pad_t, y))) for x, y in sm]
+        if is_total:
+            area = [(px(0), pad_t + plot_h)] + sm + [(px(n - 1), pad_t + plot_h)]
+            c.create_polygon(area, fill=BLUE_SOFT, outline="")
+        flat = []
+        for x, y in sm:
+            flat += [x, y]
+        if len(flat) >= 4:
+            c.create_line(*flat, fill=color, width=3 if is_total else 2,
+                          capstyle="round", joinstyle="round")
+        if is_total:
+            lx, ly = pts[-1]
+            c.create_oval(lx - 5, ly - 5, lx + 5, ly + 5, fill=SURFACE,
+                          outline=color, width=2)
 
 
 # ================================= alertas ===================================
@@ -1380,6 +1620,7 @@ def open_settings():
         state["cookie"] = ""
         state["user"] = None
         state["records"] = []
+        state["pending_balance"] = None
         config["cookie_enc"] = ""
         save_config()
         account_chip.configure(text=tr("not_connected"), text_color=TXT2)
@@ -1518,6 +1759,8 @@ def pump():
         elif kind == "data_ok":
             busy = False
             records = ev[1]
+            if len(ev) > 2:
+                state["pending_balance"] = ev[2]
             prev_ids = {r["id"] for r in state["records"]}
             state["records"] = records
             state["last_updated"] = datetime.now()
@@ -1539,6 +1782,18 @@ def pump():
                     config["last_alert_id"] = max(last_alert, max_id)
                     save_config()
             render()
+            missing = [r["item_id"] for r in records
+                       if r["item_id"] and r["item_id"] not in _thumb_raw]
+            if missing and state["cookie"]:
+                threading.Thread(target=fetch_thumbs,
+                                 args=(state["cookie"], missing),
+                                 daemon=True).start()
+
+        elif kind == "thumbs_ready":
+            if state["records"]:
+                _, _, top = summarize(state["records"], state["period"])
+                render_top(top)
+                render_feed()
 
         elif kind == "data_fail":
             busy = False
