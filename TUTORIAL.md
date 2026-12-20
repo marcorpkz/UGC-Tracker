@@ -42,6 +42,8 @@ How to get it:
 
 ## 4. The dashboard
 
+<img src="docs/screenshots/01-overview.jpg" alt="Dashboard overview">
+
 - **Sales** — how many sales in the period.
 - **Revenue (Robux)** — what you earned, **net** (already after Roblox's fee).
 - **Pending** — Robux from sales that Roblox is still holding (released after a few days). This
@@ -50,11 +52,18 @@ How to get it:
 
 Under each number, the comparison with the previous period (green = up, red = down).
 
-- **Daily revenue** — a multi-series chart: the total line plus your top items, day by day, for
-  the last 14 days. The legend below shows which color is which item.
+- **Revenue chart** — a multi-series chart: the total line plus your top items. Hover the points
+  for a tooltip with every value, switch the grouping between **Day / Week / Month**, pick a range
+  (**7d / 14d / 30d / All**) and **double-click** an item in the legend to see it alone.
 - **Top items** — ranked by revenue, each with the item thumbnail, a bar and the sales count.
 - **Recent sales** — every sale with the item thumbnail, buyer, time and, when it applies, the
   **pending** mark.
+
+<img src="docs/screenshots/02-chart.jpg" alt="Revenue chart with tooltip">
+
+<img src="docs/screenshots/04-chart-monthly.jpg" alt="Chart grouped by month">
+
+<img src="docs/screenshots/03-table-feed.jpg" alt="Top items and recent sales">
 
 ## 5. Periods
 
@@ -81,6 +90,8 @@ paste the link into **Settings → Discord webhook** and click **Test**.
 
 ## 8. Account or group
 
+<img src="docs/screenshots/05-settings.jpg" width="620" alt="Settings">
+
 If the items are on **your account**, leave it on **My account** (default). If they're in a
 **group**, go to **Settings → Sales source → Group**, enter the **group ID** (the number in the
 group link) and use an account with permission to see its finances.
@@ -103,7 +114,7 @@ it**: move the window wherever you want and close it; next time it comes back to
   the group, or check the group ID in settings.
 - **"No connection to Roblox"** — check your internet. If it persists, Roblox may be rate-limiting
   the requests; wait a bit and click Refresh.
-- **Old sales don't show up** — the app shows about the last 30 days. For the full history, use
+- **Old sales don't show up** — the app shows about the last 3 months. For the full history, use
   Roblox's Creator Dashboard.
 
 ## 12. Privacy

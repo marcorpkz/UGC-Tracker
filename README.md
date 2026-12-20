@@ -9,6 +9,10 @@ by 45s · [@desnorte](https://www.roblox.com/users/10941553896/profile)
 
 [⬇ Download for Windows](https://github.com/marcorpkz/UGC-Tracker/releases) · [📖 Tutorial](TUTORIAL.md) · [🔌 How to connect](#how-to-connect) · [🇧🇷 Português](#português)
 
+<br>
+
+<img src="docs/screenshots/01-overview.jpg" width="880" alt="UGC Tracker 45s dashboard">
+
 </div>
 
 ---
@@ -22,7 +26,8 @@ charts, item thumbnails, a top-items ranking and an alert on every new sale.
 - **Refresh whenever you want** — a refresh button plus auto-refresh every X minutes.
 - **Period KPIs** — sales, net revenue (Robux), pending balance and items sold, each compared
   to the previous period. Switch between **Today**, **7 days** and **30 days**.
-- **Daily revenue chart** — a multi-series chart with the total plus your top items, day by day.
+- **Revenue chart** — multi-series (total + your top items) with a hover tooltip, grouping by
+  **Day / Week / Month** and **7d / 14d / 30d / All** ranges; double-click a legend to isolate one item.
 - **Top items** — ranked by revenue, with the item thumbnail, a bar and the sales count.
 - **Recent sales** — a live feed with the item thumbnail, buyer, time and whether it's pending.
 - **Real pending balance** — the "Pending Robux" value straight from your Revenue summary, the
@@ -33,6 +38,28 @@ charts, item thumbnails, a top-items ranking and an alert on every new sale.
 - **Export CSV** — take your sales into a spreadsheet.
 - **Auto-update** — the app tells you when a new version is out and updates itself in one click.
 - **English and Portuguese.**
+
+## Screenshots
+
+<div align="center">
+
+**Revenue chart** — total plus your top items, with a hover tooltip and 7d / 14d / 30d / All ranges.
+
+<img src="docs/screenshots/02-chart.jpg" width="880" alt="Revenue chart with tooltip">
+
+**Group by day, week or month** — double-click a legend item to see it alone.
+
+<img src="docs/screenshots/04-chart-monthly.jpg" width="880" alt="Revenue chart grouped by month">
+
+**Top items & recent sales** — ranking with thumbnails and a live sales feed.
+
+<img src="docs/screenshots/03-table-feed.jpg" width="880" alt="Top items and recent sales">
+
+**Settings** — account or group, auto-refresh, notifications and language.
+
+<img src="docs/screenshots/05-settings.jpg" width="560" alt="Settings">
+
+</div>
 
 ## How it works
 
