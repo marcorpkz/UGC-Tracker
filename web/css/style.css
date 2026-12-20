@@ -111,6 +111,18 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
 .delta{font-weight:800; font-size:11px}
 .delta.up{color:var(--accent)} .delta.down{color:var(--neg)}
 
+/* ---- métricas extras ---- */
+.metrics-row{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px}
+.mtile{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:14px 16px; transition:border-color .18s, transform .12s}
+.mtile:hover{border-color:var(--hair); transform:translateY(-2px)}
+.mtile .cap{color:var(--dim); font-size:11px; font-weight:700; letter-spacing:.4px; text-transform:uppercase}
+.mtile .val{display:flex; align-items:center; gap:6px; font-size:22px; font-weight:800; margin-top:4px}
+.mtile .val svg{width:18px; height:18px}
+.mtile .sub{color:var(--dim); font-size:11px; margin-top:4px; display:flex; gap:4px;
+  align-items:center; flex-wrap:wrap}
+.mtile .sub svg{width:12px; height:12px}
+
 /* ---- highlights ---- */
 .highlight-row{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px}
 .highlight{display:flex; align-items:center; gap:14px; padding:16px 18px}
@@ -245,5 +257,6 @@ td.num{text-align:right}
 
 @media (max-width:1180px){
   .kpi-row{grid-template-columns:repeat(3,1fr)}
+  .metrics-row{grid-template-columns:repeat(2,1fr)}
   .bottom{grid-template-columns:1fr}
 }

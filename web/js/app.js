@@ -33,6 +33,10 @@ const STR = {
     connect_prompt:"Conecte a sua conta para ver as vendas",new_sale:"Nova venda!",
     d_roblox:"Ver no Roblox",d_close:"Fechar",d_avg:"Ticket médio",
     d_first:"Primeira venda",d_last:"Última venda",
+    m_ticket:"Ticket médio",m_ticket_sub:"por venda",m_gross:"Receita bruta",
+    m_fee:"taxa Roblox",m_keep:"você fica com {p}%",m_best:"Melhor dia",
+    m_best_empty:"sem vendas no período",m_stale:"Itens parados",
+    m_stale_sub:"sem vender há 30+ dias",m_stale_none:"nenhum 🎉",
     err_cookie:"Cookie inválido ou expirado",err_group:"Sem acesso ao grupo (precisa de permissão)",
     err_network:"Sem conexão",err_nogroup:"Defina o ID do grupo nas configurações"},
   en:{tagline:"Track your item sales in real time",not_connected:"Connect account",
@@ -56,6 +60,10 @@ const STR = {
     connect_prompt:"Connect your account to see sales",new_sale:"New sale!",
     d_roblox:"View on Roblox",d_close:"Close",d_avg:"Avg price",
     d_first:"First sale",d_last:"Last sale",
+    m_ticket:"Avg price",m_ticket_sub:"per sale",m_gross:"Gross revenue",
+    m_fee:"Roblox fee",m_keep:"you keep {p}%",m_best:"Best day",
+    m_best_empty:"no sales in range",m_stale:"Stalled items",
+    m_stale_sub:"no sales in 30+ days",m_stale_none:"none 🎉",
     err_cookie:"Invalid or expired cookie",err_group:"No access to group (needs permission)",
     err_network:"No connection",err_nogroup:"Set the group ID in settings"}
 };
@@ -162,6 +170,30 @@ function renderHighlights(h){
   const s=h&&h.selling, g=h&&h.grossing;
   row.appendChild(make("top_selling", s, s?`<span>${fmt(s.sales)} ${t("sales_word")}</span>`:""));
   row.appendChild(make("top_grossing", g, g?`${RBX}<span>${fmt(g.revenue)}</span>`:""));
+}
+
+/* =========================== métricas extras ============================= */
+function metricTile(cap, valHtml, subHtml, title){
+  return `<div class="mtile"${title?` title="${title}"`:""}>`
+    + `<div class="cap">${cap}</div><div class="val">${valHtml}</div>`
+    + `<div class="sub">${subHtml}</div></div>`;
+}
+function renderMetrics(m){
+  const row=$("#metricsRow"); if(!row) return;
+  if(!m){ row.innerHTML=""; return; }
+  const best=m.bestDay;
+  const bestVal=best?fmtDay(best.date):"—";
+  const bestSub=best?`${RBX}${fmt(best.revenue)} · ${fmt(best.sales)} ${t("sales_word")}`
+    :t("m_best_empty");
+  const st=m.stale||{count:0,items:[]};
+  const staleSub=st.count>0?t("m_stale_sub"):t("m_stale_none");
+  const staleTitle=(st.items||[]).map(x=>`${x.name} — ${x.days}d`).join("\n").replace(/"/g,"'");
+  row.innerHTML =
+    metricTile(t("m_ticket"), RBX+fmt(m.avg), t("m_ticket_sub")) +
+    metricTile(t("m_gross"), RBX+fmt(m.gross),
+      `${t("m_fee")} ${RBX}${fmt(m.fee)} · ${t("m_keep",{p:m.keepPct})}`) +
+    metricTile(t("m_best"), bestVal, bestSub) +
+    metricTile(t("m_stale"), fmt(st.count), staleSub, staleTitle);
 }
 
 /* ============================= tabela ==================================== */
@@ -354,7 +386,7 @@ function setStatus(msg){ $("#statusText").textContent=msg||""; }
 
 function applyDashboard(d){
   lastData=d; chartFull=d.chart; hiddenSeries=new Set();
-  renderKpis(d.kpis); renderHighlights(d.highlights);
+  renderKpis(d.kpis); renderHighlights(d.highlights); renderMetrics(d.metrics);
   renderTable(d.top); renderFeed(d.feed);
   renderLegend(); buildChart();
   setStatus(t("updated_at",{t:t("now")}));
@@ -418,7 +450,7 @@ function notifySales(sales){
 }
 
 function showDisconnected(){
-  renderKpis(null); renderHighlights(null);
+  renderKpis(null); renderHighlights(null); renderMetrics(null);
   renderTable([]); renderFeed([]);
   setStatus(t("connect_prompt")); setAccount(false);
   if(chartObj){ chartObj.destroy(); chartObj=null; }
@@ -551,6 +583,7 @@ function syncDateRange(){
 
 function applyLang(l){ LANG=(l==="en")?"en":"pt"; applyI18n();
   if(lastData){ renderKpis(lastData.kpis); renderHighlights(lastData.highlights);
+    renderMetrics(lastData.metrics);
     renderTable(lastData.top); renderFeed(lastData.feed);
     if(chartFull){ renderLegend(); buildChart(); } } }
 
@@ -689,5 +722,9 @@ function mockDash(){
       buyer:"buyer"+(n+1),pending:i<3,amount:90+n*10,thumb:null});}
   return {connected:true,user:{id:1,display:"45s"},period,updatedAt:new Date().toISOString(),
     kpis:{balance:2651,pending:2588,revenue:10473,sales:153,items:6,dRevenue:52,dSales:143},
+    metrics:{avg:68,net:10473,gross:14961,fee:4488,keepPct:70,
+      bestDay:{date:dates[days-3],revenue:980,sales:12},
+      stale:{count:1,items:[{name:"Black spiky horns cap",assetId:1005,
+        lastSale:dates[10]+"T12:00:00Z",days:40,sales:8,revenue:420}]}},
     highlights:{selling:top[0],grossing:top[4]},top,feed,chart:{dates,series},newSales:[]};
 }

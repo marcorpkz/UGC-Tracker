@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -67,6 +67,8 @@ ASSET_TYPES = {
 }
 
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
+KEEP_PCT = 70     # parte do criador+vendedor numa venda de UGC própria (Roblox fica com ~30%)
+STALE_DAYS = 30   # sem vender há este tempo => item considerado "parado"
 FETCH_DAYS = 95   # ~3 meses: cobre dia/semana/mês no gráfico e o delta do período anterior
 PAGE_CAP = 40
 FEED_VIEW = 30
@@ -602,6 +604,54 @@ def _chart_single(rows):
     return {"dates": [d.isoformat() for d in dates], "values": vals, "counts": cnts}
 
 
+def revenue_breakdown(net, keep_pct=KEEP_PCT):
+    """O 'amount' de cada venda é o LÍQUIDO (o que o Roblox credita). Estima o
+    bruto (preço cheio pago pelo comprador) e a taxa do Roblox, assumindo que
+    você fica com keep_pct% da venda."""
+    keep = keep_pct / 100.0
+    gross = round(net / keep) if keep > 0 else net
+    return {"net": net, "gross": gross, "fee": max(0, gross - net), "keepPct": keep_pct}
+
+
+def insights(records, period, start=None, end=None):
+    """Melhor dia (dentro do período) e itens parados (globais: já venderam mas
+    sem nenhuma venda há >= STALE_DAYS dias)."""
+    _, win_start, win_end = window_bounds(period, start, end)
+    by_day = {}
+    for r in records:
+        local = r["created"].astimezone()
+        if win_start <= local <= win_end:
+            e = by_day.setdefault(local.date(), {"revenue": 0, "sales": 0})
+            e["revenue"] += r["amount"]
+            e["sales"] += 1
+    best = None
+    if by_day:
+        bd, bv = max(by_day.items(),
+                     key=lambda kv: (kv[1]["revenue"], kv[1]["sales"]))
+        best = {"date": bd.isoformat(), "revenue": bv["revenue"], "sales": bv["sales"]}
+    now = datetime.now().astimezone()
+    per_item = {}
+    for r in records:
+        it = per_item.setdefault(
+            r["item"], {"last": None, "sales": 0, "revenue": 0, "id": None})
+        it["sales"] += 1
+        it["revenue"] += r["amount"]
+        if r["item_id"] and not it["id"]:
+            it["id"] = r["item_id"]
+        local = r["created"].astimezone()
+        if it["last"] is None or local > it["last"]:
+            it["last"] = local
+    stale = []
+    for name, v in per_item.items():
+        days = (now - v["last"]).days if v["last"] else 0
+        if days >= STALE_DAYS:
+            stale.append({"name": name, "assetId": v["id"],
+                          "lastSale": v["last"].isoformat(), "days": days,
+                          "sales": v["sales"], "revenue": v["revenue"]})
+    stale.sort(key=lambda x: x["lastSale"], reverse=True)
+    return {"bestDay": best, "stale": {"count": len(stale), "items": stale[:12]}}
+
+
 # ============================= montagem da UI ================================
 
 def _owner():
@@ -698,6 +748,9 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
     details = _state.get("details", {})
 
     cur, prev, top = summarize(records, period, start, end)
+    avg = round(cur["revenue"] / cur["sales"]) if cur["sales"] else 0
+    breakdown = revenue_breakdown(cur["revenue"])
+    ins = insights(records, period, start, end)
     feed = sorted(records, key=lambda x: x["created"], reverse=True)[:FEED_VIEW]
 
     top_items = [_item_payload(n, v, name2id, thumbs, details)
@@ -730,6 +783,12 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
             "revenue": cur["revenue"], "sales": cur["sales"], "items": cur["items"],
             "dRevenue": delta_pct(cur["revenue"], prev["revenue"]) if prev.get("valid") else None,
             "dSales": delta_pct(cur["sales"], prev["sales"]) if prev.get("valid") else None,
+        },
+        "metrics": {
+            "avg": avg,
+            "net": breakdown["net"], "gross": breakdown["gross"],
+            "fee": breakdown["fee"], "keepPct": breakdown["keepPct"],
+            "bestDay": ins["bestDay"], "stale": ins["stale"],
         },
         "highlights": highlights,
         "top": top_items,
