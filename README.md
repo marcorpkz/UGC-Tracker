@@ -63,8 +63,12 @@ da conta ou trocar a senha), é só conectar de novo.
 
 ## Baixar
 
-Vá em **[Releases](https://github.com/marcorpkz/UGC-Tracker/releases)** e baixe o
-`UGC Tracker 45s.exe`. É só abrir, sem instalar nada.
+Vá em **[Releases](https://github.com/marcorpkz/UGC-Tracker/releases)**. Há duas opções:
+
+- **`UGC Tracker 45s Setup.exe`** (recomendado) — instalador: cria a pasta do programa, um
+  atalho na área de trabalho e no menu Iniciar, e um desinstalador (aparece em
+  *Adicionar/remover programas*). Instala só para o seu usuário, sem precisar de admin.
+- **`UGC Tracker 45s.exe`** — versão portátil: abre direto, sem instalar.
 
 O Windows pode avisar sobre o `.exe` por ele não ter assinatura digital — é comum em apps
 feitos com PyInstaller. Clique em **Mais informações → Executar assim mesmo**. O código
