@@ -1,0 +1,558 @@
+"use strict";
+
+/* ============================ ponte com o backend ========================== */
+// Verifica a ponte NA HORA da chamada: o pywebview injeta window.pywebview.api
+// de forma assíncrona (evento pywebviewready), então não dá pra cachear no load.
+function api(method, ...args){
+  const bridge = window.pywebview && window.pywebview.api;
+  if (bridge && bridge[method]) return bridge[method](...args);
+  return Promise.resolve(mock(method, args));   // preview no navegador
+}
+
+/* ================================ i18n ==================================== */
+const STR = {
+  pt:{tagline:"Acompanhe as vendas dos seus itens em tempo real",not_connected:"Conectar conta",
+    refresh:"Atualizar",update:"Atualizar app",p_today:"Hoje",p_7d:"7 dias",p_30d:"30 dias",
+    chart_title:"Receita por dia",chart_hint:"passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item",
+    range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
+    top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
+    col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita ▾",
+    feed_title:"Vendas recentes",export:"Exportar CSV",connect_title:"Conectar conta Roblox",
+    connect_do:"Conectar",cancel:"Cancelar",settings_title:"Configurações",source:"Origem das vendas",
+    owner_user:"Minha conta",owner_group:"Grupo",group_id:"ID do grupo",
+    interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
+    sound:"Som em novas vendas",toast:"Notificações",language:"Idioma",disconnect:"Desconectar",
+    save:"Salvar",kpi_balance:"Saldo (Robux)",kpi_pending:"A liberar",kpi_revenue:"Receita (Robux)",
+    kpi_sales:"Vendas",kpi_items:"Itens vendidos",funds_note:"saldo disponível",
+    net_note:"saldo pendente de liberação",vs_prev:"vs. período anterior",
+    top_selling:"Item mais vendido",top_grossing:"Item que mais faturou",sales_word:"vendas",
+    connected_as:"Conectado como {n}",updated_at:"Atualizado {t}",never:"nunca",now:"agora",
+    loading:"carregando…",empty_top:"Sem vendas no período",empty_feed:"Nenhuma venda ainda",
+    connect_prompt:"Conecte a sua conta para ver as vendas",new_sale:"Nova venda!",
+    err_cookie:"Cookie inválido ou expirado",err_group:"Sem acesso ao grupo (precisa de permissão)",
+    err_network:"Sem conexão",err_nogroup:"Defina o ID do grupo nas configurações"},
+  en:{tagline:"Track your item sales in real time",not_connected:"Connect account",
+    refresh:"Refresh",update:"Update app",p_today:"Today",p_7d:"7 days",p_30d:"30 days",
+    chart_title:"Revenue per day",chart_hint:"hover the points for details · double-click a legend to isolate the item",
+    range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
+    top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
+    col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue ▾",feed_title:"Recent sales",
+    export:"Export CSV",connect_title:"Connect Roblox account",connect_do:"Connect",cancel:"Cancel",
+    settings_title:"Settings",source:"Sales source",owner_user:"My account",owner_group:"Group",
+    group_id:"Group ID",interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
+    sound:"Sound on new sales",toast:"Notifications",language:"Language",disconnect:"Disconnect",
+    save:"Save",kpi_balance:"Balance (Robux)",kpi_pending:"Pending",kpi_revenue:"Revenue (Robux)",
+    kpi_sales:"Sales",kpi_items:"Items sold",funds_note:"available balance",
+    net_note:"pending balance to be released",vs_prev:"vs. previous period",
+    top_selling:"Top selling item",top_grossing:"Top grossing item",sales_word:"sales",
+    connected_as:"Connected as {n}",updated_at:"Updated {t}",never:"never",now:"now",
+    loading:"loading…",empty_top:"No sales in period",empty_feed:"No sales yet",
+    connect_prompt:"Connect your account to see sales",new_sale:"New sale!",
+    err_cookie:"Invalid or expired cookie",err_group:"No access to group (needs permission)",
+    err_network:"No connection",err_nogroup:"Set the group ID in settings"}
+};
+let LANG = "pt";
+const t = (k,o={}) => (STR[LANG][k]||k).replace(/\{(\w+)\}/g,(_,p)=>o[p]??"");
+
+/* ============================== utilidades ================================ */
+const $ = s => document.querySelector(s);
+const el = (tag,cls,html) => { const e=document.createElement(tag); if(cls)e.className=cls;
+  if(html!=null)e.innerHTML=html; return e; };
+const nf = () => new Intl.NumberFormat(LANG==="pt"?"pt-BR":"en-US");
+const fmt = n => nf().format(Math.round(n||0));
+const RBX = `<svg class="rbx" viewBox="0 0 24 24"><use href="#robux"></use></svg>`;
+
+function deltaChip(pct){
+  if(pct==null) return "";
+  const up = pct>=0;
+  const arrow = up?"▲":"▼";
+  return `<span class="delta ${up?"up":"down"}">${arrow}${fmt(Math.abs(pct))}%</span>`;
+}
+function fmtDate(iso){
+  if(!iso) return "—";
+  const d=new Date(iso); if(isNaN(d)) return "—";
+  return LANG==="pt" ? d.toLocaleDateString("pt-BR")
+    : d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+}
+function fmtDay(iso){
+  const d=new Date(iso);
+  return d.toLocaleDateString(LANG==="pt"?"pt-BR":"en-US",{day:"2-digit",month:"2-digit"});
+}
+function relTime(iso){
+  const d=new Date(iso), secs=(Date.now()-d.getTime())/1000;
+  if(secs<90) return t("now");
+  if(secs<3600) return `${Math.floor(secs/60)} min`;
+  if(secs<86400) return `${Math.floor(secs/3600)} h`;
+  return fmtDay(iso);
+}
+
+/* ============================== estado ==================================== */
+let cfg = null;
+let period = "30d";
+let chartRange = 14;
+let chartGran = "day";    // day | week | month
+let chartFull = null;     // {dates, series} (diário, janela inteira)
+let chartView = null;     // {labels, heads, series} já agrupado
+let chartObj = null;
+let hiddenSeries = new Set();
+let lastData = null;
+
+/* =============================== i18n DOM ================================= */
+function applyI18n(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach(e=>{
+    const k=e.getAttribute("data-i18n");
+    if(STR[LANG][k]) e.innerHTML = STR[LANG][k];
+  });
+}
+
+/* =============================== KPIs ===================================== */
+const KPIS = [
+  {key:"balance", cap:"kpi_balance", note:"funds_note", green:true, rbx:true, delta:null},
+  {key:"pending", cap:"kpi_pending", note:"net_note", green:false, rbx:true, delta:null},
+  {key:"revenue", cap:"kpi_revenue", note:"vs_prev", green:false, rbx:true, delta:"dRevenue"},
+  {key:"sales", cap:"kpi_sales", note:"vs_prev", green:false, rbx:false, delta:"dSales"},
+  {key:"items", cap:"kpi_items", note:"vs_prev", green:false, rbx:false, delta:null},
+];
+function renderKpis(k){
+  const row=$("#kpiRow"); row.innerHTML="";
+  for(const def of KPIS){
+    const card=el("div","kpi"+(def.green?" green":""));
+    const val = k ? (def.key==="balance" && k.balance==null ? "—" : fmt(k[def.key])) : "—";
+    const dv = (k && def.delta!=null) ? k[def.delta] : null;
+    card.innerHTML =
+      `<div class="cap">${t(def.cap)}</div>
+       <div class="val">${def.rbx?RBX:""}<span>${val}</span></div>
+       <div class="sub">${dv!=null?deltaChip(dv):""}<span>${t(def.note)}</span></div>`;
+    row.appendChild(card);
+  }
+}
+
+/* =========================== destaques =================================== */
+function thumbHtml(url, cls){
+  return url ? `<img class="${cls}" src="${url}" loading="lazy">`
+             : `<div class="${cls} ph"></div>`;
+}
+function renderHighlights(h){
+  const row=$("#highlightRow"); row.innerHTML="";
+  const make=(cap,item,valHtml)=>{
+    const c=el("div","card highlight");
+    c.innerHTML = thumbHtml(item&&item.thumb,"thumb")+
+      `<div><div class="cap">${t(cap)}</div>
+       <div class="name">${item?item.name:"—"}</div>
+       <div class="val">${item?valHtml:""}</div></div>`;
+    return c;
+  };
+  const s=h&&h.selling, g=h&&h.grossing;
+  row.appendChild(make("top_selling", s, s?`<span>${fmt(s.sales)} ${t("sales_word")}</span>`:""));
+  row.appendChild(make("top_grossing", g, g?`${RBX}<span>${fmt(g.revenue)}</span>`:""));
+}
+
+/* ============================= tabela ==================================== */
+function metric(val, pct, green, rbx){
+  return `<span class="metric ${green?"green":""}">${deltaChip(pct)}${rbx?RBX:""}<span class="v">${fmt(val)}</span></span>`;
+}
+function renderTable(items){
+  const tb=$("#tableBody"); tb.innerHTML="";
+  if(!items||!items.length){
+    tb.innerHTML=`<tr><td colspan="6"><div class="empty">${t("empty_top")}</div></td></tr>`; return;
+  }
+  for(const it of items){
+    const tr=el("tr");
+    tr.innerHTML =
+      `<td><div class="cell-item">${thumbHtml(it.thumb,"")}<span class="nm">${it.name}</span></div></td>
+       <td class="td-dim">${it.type||"—"}</td>
+       <td class="td-dim">${it.category||"—"}</td>
+       <td class="td-dim">${fmtDate(it.created)}</td>
+       <td class="num">${metric(it.sales, it.dSales, false, false)}</td>
+       <td class="num">${metric(it.revenue, it.dRevenue, true, true)}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+/* ============================== feed ===================================== */
+function renderFeed(feed){
+  const box=$("#feedList"); box.innerHTML="";
+  if(!feed||!feed.length){ box.innerHTML=`<div class="empty">${t("empty_feed")}</div>`; return; }
+  for(const r of feed){
+    const meta = relTime(r.created) + (r.buyer?`  ·  ${r.buyer}`:"") +
+      (r.pending?`  ·  ${t("kpi_pending").toLowerCase()}`:"");
+    const row=el("div","feed-row");
+    row.innerHTML = thumbHtml(r.thumb,"")+
+      `<div class="fr-main"><div class="fr-item">${r.item}</div>
+       <div class="fr-meta">${meta}</div></div>
+       <div class="fr-amt ${r.pending?"pend":""}">${RBX}+${fmt(r.amount)}</div>`;
+    box.appendChild(row);
+  }
+}
+
+/* ============================== gráfico ================================== */
+const TOTAL_COLOR="#6E8BFF";
+const SERIES_COLORS=["#2FC896","#C56BE6","#E0B341","#3FC5E0","#E0574F","#8B7BE8"];
+function seriesColor(i,isTotal){ return isTotal?TOTAL_COLOR:SERIES_COLORS[(i-1)%SERIES_COLORS.length]; }
+
+function sliceRange(full, range){
+  const n=full.dates.length;
+  const k = (range===0||range>n) ? n : range;
+  const start=n-k;
+  return {
+    dates: full.dates.slice(start),
+    series: full.series.map(s=>({...s, values:s.values.slice(start)}))
+  };
+}
+
+function weekMonday(iso){
+  const d=new Date(iso+"T00:00:00"); const off=(d.getDay()+6)%7;
+  d.setDate(d.getDate()-off); return d.toISOString().slice(0,10);
+}
+function monthLabel(key){
+  const [y,m]=key.split("-"); const d=new Date(+y,+m-1,1);
+  return d.toLocaleDateString(LANG==="pt"?"pt-BR":"en-US",{month:"short",year:"2-digit"});
+}
+// agrupa a série diária em dia/semana/mês
+function bucketize(data, gran){
+  if(gran==="day"){
+    return {labels:data.dates.map(fmtDay), heads:data.dates.map(fmtDate),
+      series:data.series.map(s=>({name:s.name,isTotal:s.isTotal,values:s.values.slice()}))};
+  }
+  const keyFn = gran==="week" ? weekMonday : (iso=>iso.slice(0,7));
+  const order=[], pos={};
+  data.dates.forEach((iso,i)=>{
+    const k=keyFn(iso);
+    if(!(k in pos)){ pos[k]=order.length; order.push({key:k, idxs:[i]}); }
+    else order[pos[k]].idxs.push(i);
+  });
+  const labels=order.map(b=> gran==="week"?fmtDay(b.key):monthLabel(b.key));
+  const heads =order.map(b=> gran==="week"?t("week_of",{d:fmtDay(b.key)}):monthLabel(b.key));
+  const series=data.series.map(s=>({name:s.name,isTotal:s.isTotal,
+    values:order.map(b=>b.idxs.reduce((a,i)=>a+s.values[i],0))}));
+  return {labels, heads, series};
+}
+
+// linha vertical sutil no ponto ativo
+const crosshair = {
+  id:"crosshair",
+  afterDraw(c){
+    const act=c.tooltip?._active;
+    if(!act||!act.length) return;
+    const x=act[0].element.x, ya=c.chartArea;
+    const ctx=c.ctx; ctx.save();
+    ctx.strokeStyle="#1E222A"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,ya.top); ctx.lineTo(x,ya.bottom); ctx.stroke();
+    ctx.restore();
+  }
+};
+
+function buildChart(){
+  chartView=bucketize(sliceRange(chartFull, chartRange), chartGran);
+  const ds=chartView.series.map((s,i)=>{
+    const col=seriesColor(i,s.isTotal);
+    return {
+      label:s.name, data:s.values, borderColor:col, backgroundColor:col,
+      pointBackgroundColor:col, pointBorderColor:"#0A0B0D", pointBorderWidth:1,
+      borderWidth:s.isTotal?3:2, tension:.4, fill:false,
+      pointRadius:2.2, pointHoverRadius:7, pointHoverBorderWidth:2,
+      hidden:hiddenSeries.has(s.name), order:s.isTotal?0:1,
+    };
+  });
+  const labels=chartView.labels;
+  if(chartObj){ chartObj.data.labels=labels; chartObj.data.datasets=ds; chartObj.update(); return; }
+  const ctx=$("#chart").getContext("2d");
+  chartObj=new Chart(ctx,{
+    type:"line",
+    data:{labels, datasets:ds},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      animation:{duration:500},
+      interaction:{mode:"index", intersect:false},
+      plugins:{ legend:{display:false}, tooltip:{enabled:false, external:externalTip} },
+      scales:{
+        x:{grid:{color:"#1B1F26"}, border:{display:false},
+           ticks:{color:"#646A72", font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:10}},
+        y:{grid:{color:"#1B1F26"}, border:{display:false}, beginAtZero:true,
+           ticks:{color:"#646A72", font:{size:10}, maxTicksLimit:5}}
+      }
+    },
+    plugins:[crosshair]
+  });
+}
+
+function externalTip(ctx){
+  const tip=$("#chartTip"); const m=ctx.tooltip;
+  if(!m || m.opacity===0 || !chartView){ tip.classList.add("hidden"); return; }
+  const idx=m.dataPoints?.[0]?.dataIndex;
+  if(idx==null){ tip.classList.add("hidden"); return; }
+  let rows="";
+  chartView.series.forEach((s,i)=>{
+    if(hiddenSeries.has(s.name)) return;
+    const col=seriesColor(i,s.isTotal);
+    rows += `<div class="t-row"><span class="d" style="background:${col}"></span>
+      <span class="t-name">${s.name.length>26?s.name.slice(0,25)+"…":s.name}</span>
+      <span class="t-val">${RBX}${fmt(s.values[idx])}</span></div>`;
+  });
+  tip.innerHTML=`<div class="t-date">${chartView.heads[idx]}</div>${rows}`;
+  const wrap=$(".chart-wrap").getBoundingClientRect();
+  let x=m.caretX+16;
+  if(x+tip.offsetWidth>wrap.width-8) x=m.caretX-16-tip.offsetWidth;
+  tip.style.left=Math.max(8,x)+"px";
+  tip.style.top=Math.max(6,m.caretY-10)+"px";
+  tip.classList.remove("hidden");
+}
+
+function renderLegend(){
+  const box=$("#legend"); box.innerHTML="";
+  const names=chartFull.series.map(x=>x.name);
+  chartFull.series.forEach((s,i)=>{
+    const col=seriesColor(i,s.isTotal);
+    const it=el("div","item"+(hiddenSeries.has(s.name)?" off":""));
+    it.innerHTML=`<span class="d" style="background:${col}"></span>${s.name}`;
+    let timer=null;
+    it.onclick=()=>{                       // 1 clique: liga/desliga a série
+      if(timer) return;
+      timer=setTimeout(()=>{ timer=null;
+        hiddenSeries.has(s.name)?hiddenSeries.delete(s.name):hiddenSeries.add(s.name);
+        renderLegend(); buildChart();
+      },230);
+    };
+    it.ondblclick=()=>{                     // duplo clique: isola só este item
+      if(timer){ clearTimeout(timer); timer=null; }
+      const isolated = hiddenSeries.size===names.length-1 && !hiddenSeries.has(s.name);
+      hiddenSeries = isolated ? new Set() : new Set(names.filter(n=>n!==s.name));
+      renderLegend(); buildChart();
+    };
+    box.appendChild(it);
+  });
+}
+
+/* ============================ carregar dados ============================= */
+function setStatus(msg){ $("#statusText").textContent=msg||""; }
+
+function applyDashboard(d){
+  lastData=d; chartFull=d.chart; hiddenSeries=new Set();
+  renderKpis(d.kpis); renderHighlights(d.highlights);
+  renderTable(d.top); renderFeed(d.feed);
+  renderLegend(); buildChart();
+  setStatus(t("updated_at",{t:t("now")}));
+  setAccount(true, d.user);
+}
+
+async function loadDashboard(alert=false, refetch=true){
+  if(!cfg || !cfg.connected){ showDisconnected(); return; }
+  if(!alert) setStatus(t("loading"));
+  const d=await api("dashboard", period, alert, refetch);
+  if(d.error){
+    setStatus(t("err_"+({cookie:"cookie",group:"group",network:"network",
+      no_group:"nogroup"}[d.error]||"network")));
+    if(d.error==="cookie"){ cfg.connected=false; showDisconnected(); scheduleAuto(); }
+    return;
+  }
+  applyDashboard(d);
+  if(alert && d.newSales && d.newSales.length) notifySales(d.newSales);
+}
+
+/* auto-refresh periódico */
+let refreshTimer=null;
+function scheduleAuto(){
+  if(refreshTimer){ clearInterval(refreshTimer); refreshTimer=null; }
+  if(cfg && cfg.connected && cfg.auto_refresh){
+    const ms=Math.max(1, cfg.interval||5)*60000;
+    refreshTimer=setInterval(()=>loadDashboard(true), ms);
+  }
+}
+
+/* notificações de novas vendas */
+let audioCtx=null;
+function playBeep(){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended") audioCtx.resume();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type="sine"; o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
+    const n=audioCtx.currentTime;
+    g.gain.setValueAtTime(0.0001,n);
+    g.gain.exponentialRampToValueAtTime(0.3,n+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,n+0.35);
+    o.start(n); o.stop(n+0.35);
+  }catch(e){}
+}
+function toast(title, body){
+  const host=$("#toastHost");
+  const el2=el("div","toast",`<div class="tt">${title}</div><div class="tb">${body}</div>`);
+  host.appendChild(el2);
+  setTimeout(()=>{ el2.style.opacity="0"; el2.style.transform="translateY(8px)";
+    setTimeout(()=>el2.remove(),300); },5500);
+}
+function notifySales(sales){
+  if(cfg && cfg.toast){
+    sales.slice(0,5).forEach(s=>toast(t("new_sale"),
+      `${s.item} · +${fmt(s.amount)} Robux`));
+  }
+  if(cfg && cfg.sound) playBeep();
+}
+
+function showDisconnected(){
+  renderKpis(null); renderHighlights(null);
+  renderTable([]); renderFeed([]);
+  setStatus(t("connect_prompt")); setAccount(false);
+  if(chartObj){ chartObj.destroy(); chartObj=null; }
+}
+
+function setAccount(on, user){
+  const chip=$("#accountChip");
+  chip.classList.toggle("on", !!on);
+  $("#accountText").textContent = on&&user
+    ? t("connected_as",{n:user.display||user.name}) : t("not_connected");
+}
+
+/* ============================== modais ================================== */
+function openModal(id){ $(id).classList.remove("hidden"); }
+function closeModal(id){ $(id).classList.add("hidden"); }
+
+function openConnect(){ $("#cookieInput").value=""; $("#connectErr").classList.add("hidden");
+  openModal("#connectModal"); }
+
+async function doConnect(){
+  const ck=$("#cookieInput").value.trim();
+  const err=$("#connectErr");
+  if(!ck){ err.textContent=t("err_cookie"); err.classList.remove("hidden"); return; }
+  err.classList.add("hidden");
+  const res=await api("connect", ck);
+  if(res.error){ err.textContent=t("err_"+(res.error==="cookie"?"cookie":"network"));
+    err.classList.remove("hidden"); return; }
+  closeModal("#connectModal");
+  cfg=await api("boot"); applyLang(cfg.language); period="30d"; setActivePeriod();
+  loadDashboard(); scheduleAuto();
+}
+
+function openSettings(){
+  $("#groupInput").value=cfg.group_id||"";
+  $("#intervalInput").value=cfg.interval||5;
+  $("#autoRefresh").checked=!!cfg.auto_refresh;
+  $("#soundToggle").checked=!!cfg.sound;
+  $("#toastToggle").checked=!!cfg.toast;
+  setSeg("#ownerSeg","owner",cfg.owner_type);
+  setSeg("#langSeg","lang",cfg.language);
+  $("#groupField").classList.toggle("hidden", cfg.owner_type!=="group");
+  openModal("#settingsModal");
+}
+async function saveSettings(){
+  const owner=$("#ownerSeg .active")?.dataset.owner||"user";
+  const lang=$("#langSeg .active")?.dataset.lang||"pt";
+  const patch={owner_type:owner, group_id:$("#groupInput").value.trim(),
+    interval:parseInt($("#intervalInput").value)||5, auto_refresh:$("#autoRefresh").checked,
+    sound:$("#soundToggle").checked, toast:$("#toastToggle").checked, language:lang};
+  cfg=await api("save_settings", patch);
+  applyLang(cfg.language); closeModal("#settingsModal"); loadDashboard(); scheduleAuto();
+}
+
+function setSeg(sel, attr, val){
+  document.querySelectorAll(sel+" button").forEach(b=>
+    b.classList.toggle("active", b.dataset[attr]===val));
+}
+function setActivePeriod(){ setSeg("#periodSeg","period",period); }
+
+function applyLang(l){ LANG=(l==="en")?"en":"pt"; applyI18n();
+  if(lastData){ renderKpis(lastData.kpis); renderHighlights(lastData.highlights);
+    renderTable(lastData.top); renderFeed(lastData.feed);
+    if(chartFull){ renderLegend(); buildChart(); } } }
+
+/* ============================== eventos ================================= */
+function wire(){
+  $("#periodSeg").addEventListener("click",e=>{
+    const b=e.target.closest("button"); if(!b)return;
+    period=b.dataset.period; setActivePeriod(); loadDashboard(false, false);  // usa cache: instantâneo
+  });
+  $("#rangeSeg").addEventListener("click",e=>{
+    const b=e.target.closest("button"); if(!b)return;
+    chartRange=parseInt(b.dataset.range);
+    document.querySelectorAll("#rangeSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    if(chartFull) buildChart();
+  });
+  $("#granSeg").addEventListener("click",e=>{
+    const b=e.target.closest("button"); if(!b)return;
+    chartGran=b.dataset.gran;
+    document.querySelectorAll("#granSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    if(chartFull) buildChart();
+  });
+  $("#refreshBtn").onclick=()=>loadDashboard(false);
+  $("#accountChip").onclick=()=>{ cfg&&cfg.connected?openSettings():openConnect(); };
+  $("#settingsBtn").onclick=openSettings;
+  $("#connectGo").onclick=doConnect;
+  $("#connectCancel").onclick=()=>closeModal("#connectModal");
+  $("#settingsCancel").onclick=()=>closeModal("#settingsModal");
+  $("#settingsSave").onclick=saveSettings;
+  $("#disconnectBtn").onclick=async()=>{ await api("disconnect");
+    cfg=await api("boot"); closeModal("#settingsModal"); showDisconnected(); scheduleAuto(); };
+  $("#ownerSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b)return;
+    setSeg("#ownerSeg","owner",b.dataset.owner);
+    $("#groupField").classList.toggle("hidden", b.dataset.owner!=="group"); });
+  $("#langSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b)return;
+    setSeg("#langSeg","lang",b.dataset.lang); });
+  $("#exportBtn").onclick=async()=>{
+    const r=await api("export_csv"); if(!r.csv) return;
+    const blob=new Blob([r.csv],{type:"text/csv"}); const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob); a.download="ugc_vendas.csv"; a.click();
+  };
+  $("#updateBtn").onclick=async()=>{ if(window.__update) api("do_update",window.__update.url,window.__update.size); };
+}
+
+async function checkUpdate(){
+  const u=await api("check_update");
+  if(u){ window.__update=u; $("#updateBtn").classList.remove("hidden"); }
+}
+
+/* =============================== início ================================= */
+async function start(){
+  wire();
+  cfg = await api("boot");
+  applyLang(cfg.language);
+  $("#verLabel").textContent = cfg.version || "";
+  setActivePeriod();
+  if(cfg.connected) loadDashboard(); else showDisconnected();
+  scheduleAuto();
+  checkUpdate();
+}
+// start idempotente: dispara no pywebviewready (ponte pronta) e, como fallback,
+// no DOMContentLoaded — com um respiro quando o pywebview existe mas a api ainda não.
+let started=false;
+function boot(){ if(started) return; started=true; start(); }
+window.addEventListener("pywebviewready", boot);
+document.addEventListener("DOMContentLoaded", ()=>{
+  if(window.pywebview && !(window.pywebview.api)) setTimeout(boot, 1500);
+  else boot();
+});
+
+/* ============================ mock (preview) ============================= */
+function mock(method, args){
+  if(method==="boot"||method==="get_settings"||method==="save_settings")
+    return {language:"pt",owner_type:"group",group_id:"454",auto_refresh:true,interval:5,
+      sound:true,toast:true,webhook_url:"",connected:true,version:"2.0.0",
+      user:{id:1,name:"desnorte",display:"45s"}};
+  if(method==="connect") return {ok:true,user:{id:1,display:"45s"}};
+  if(method==="disconnect") return {ok:true};
+  if(method==="check_update") return null;
+  if(method==="export_csv") return {ok:true,csv:"id,item,robux\n1,Teste,100\n"};
+  if(method==="dashboard") return mockDash();
+  return {};
+}
+function mockDash(){
+  const names=["Dark Red Cross Beanie","Black Gothic Messy Edgelord Emo Boy Hair Vkei",
+    "White Cross Beanie","Black Cross Beanie","Dark Purple Cross Beanie","Black spiky horns cap"];
+  const types=[["Hat","Head Accessories"],["Hair","Hair Accessories"],["Hat","Head Accessories"],
+    ["Hat","Head Accessories"],["Hat","Head Accessories"],["Hat","Head Accessories"]];
+  const days=95, dates=[]; const base=new Date();
+  for(let i=days-1;i>=0;i--){const d=new Date(base);d.setDate(d.getDate()-i);dates.push(d.toISOString().slice(0,10));}
+  const totals=new Array(days).fill(0);
+  const series=[{name:"Total",values:totals,isTotal:true}];
+  names.slice(0,5).forEach((n,si)=>{const v=dates.map((_,k)=>Math.max(0,Math.round(60*Math.sin((k+si*3)/3)+40+Math.random()*30)));
+    v.forEach((x,k)=>totals[k]+=x); series.push({name:n,values:v,isTotal:false});});
+  const top=names.map((n,i)=>({name:n,assetId:1000+i,type:types[i][0],category:types[i][1],
+    created:"2026-10-31T12:00:00Z",sales:Math.round(50-i*6),revenue:Math.round(2800-i*380),
+    dSales:[129,83,166,-12,40,33][i],dRevenue:[31,-26,153,-18,61,14][i],thumb:null}));
+  const feed=[]; for(let i=0;i<24;i++){const n=i%names.length;
+    feed.push({item:names[n],assetId:1000+n,created:new Date(Date.now()-i*5e6).toISOString(),
+      buyer:"buyer"+(n+1),pending:i<3,amount:90+n*10,thumb:null});}
+  return {connected:true,user:{id:1,display:"45s"},period,updatedAt:new Date().toISOString(),
+    kpis:{balance:2651,pending:2588,revenue:10473,sales:153,items:6,dRevenue:52,dSales:143},
+    highlights:{selling:top[0],grossing:top[4]},top,feed,chart:{dates,series},newSales:[]};
+}

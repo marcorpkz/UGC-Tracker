@@ -2,7 +2,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, "ugc_tracker.py")
+SOURCE = os.path.join(ROOT, "ugc_core.py")
 OUTPUT = os.path.join(ROOT, "build", "version_info.txt")
 
 

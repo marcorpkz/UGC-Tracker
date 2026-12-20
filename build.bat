@@ -5,8 +5,14 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name "UGC Tracker 45s" ^
   --icon "assets\icon.ico" ^
   --version-file "build\version_info.txt" ^
+  --add-data "web;web" ^
   --add-data "assets;assets" ^
-  --collect-data customtkinter ^
+  --collect-all webview ^
+  --collect-all clr_loader ^
+  --collect-all pythonnet ^
+  --hidden-import clr ^
   --exclude-module numpy ^
   --exclude-module matplotlib ^
-  ugc_tracker.py
+  --exclude-module customtkinter ^
+  --exclude-module PIL ^
+  ugc_web.py

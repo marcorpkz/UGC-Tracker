@@ -1,0 +1,732 @@
+"""UGC Tracker 45s — núcleo (backend sem interface).
+
+Toda a lógica que não depende da UI: configuração, cookie seguro (DPAPI),
+cliente da API do Roblox, agregação, auto-update. A interface (pywebview +
+web) consome estas funções.
+"""
+import os
+import re
+import io
+import sys
+import csv
+import json
+import base64
+import subprocess
+from datetime import datetime, timezone, timedelta
+
+import requests
+
+APP_VERSION = "2.0.0"
+APP_NAME = "UGC Tracker 45s"
+GITHUB_REPO = "marcorpkz/UGC-Tracker"
+UA = "UGCTracker45s"
+
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
+DETAILS_FILE = os.path.join(BASE_DIR, "details_cache.json")
+
+AUTH_URL = "https://users.roblox.com/v1/users/authenticated"
+USER_TX_URL = "https://economy.roblox.com/v2/users/{id}/transactions"
+GROUP_TX_URL = "https://economy.roblox.com/v2/groups/{id}/transactions"
+USER_SUMMARY_URL = "https://economy.roblox.com/v2/users/{id}/revenue/summary/{tf}"
+GROUP_SUMMARY_URL = "https://economy.roblox.com/v2/groups/{id}/revenue/summary/{tf}"
+USER_CURRENCY_URL = "https://economy.roblox.com/v1/user/currency"
+GROUP_CURRENCY_URL = "https://economy.roblox.com/v1/groups/{id}/currency"
+THUMB_URL = "https://thumbnails.roblox.com/v1/assets"
+ASSET_DETAILS_URL = "https://economy.roblox.com/v2/assets/{id}/details"
+
+DETACHED = 0x00000008
+
+ASSET_TYPES = {
+    2: ("T-Shirt", "Clothing"), 11: ("Shirt", "Clothing"), 12: ("Pants", "Clothing"),
+    8: ("Hat", "Head Accessories"),
+    41: ("Hair", "Hair Accessories"),
+    42: ("Face", "Face Accessories"),
+    43: ("Neck", "Neck Accessories"),
+    44: ("Shoulder", "Shoulder Accessories"),
+    45: ("Front", "Front Accessories"),
+    46: ("Back", "Back Accessories"),
+    47: ("Waist", "Waist Accessories"),
+    17: ("Head", "Avatar Body"), 18: ("Face", "Avatar Body"),
+    27: ("Torso", "Avatar Body"), 28: ("Right Arm", "Avatar Body"),
+    29: ("Left Arm", "Avatar Body"), 30: ("Left Leg", "Avatar Body"),
+    31: ("Right Leg", "Avatar Body"), 32: ("Package", "Bundles"),
+    19: ("Gear", "Gear"),
+    64: ("T-Shirt Accessory", "Clothing"), 65: ("Shirt Accessory", "Clothing"),
+    66: ("Pants Accessory", "Clothing"), 67: ("Jacket Accessory", "Clothing"),
+    68: ("Sweater Accessory", "Clothing"), 69: ("Shorts Accessory", "Clothing"),
+    70: ("Left Shoe", "Clothing"), 71: ("Right Shoe", "Clothing"),
+    72: ("Dress Skirt Accessory", "Clothing"),
+    61: ("Emote", "Animations"),
+}
+
+PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
+FETCH_DAYS = 95   # ~3 meses: cobre dia/semana/mês no gráfico e o delta do período anterior
+PAGE_CAP = 40
+FEED_VIEW = 30
+TABLE_LIMIT = 20
+MIN_INTERVAL = 1
+MAX_INTERVAL = 120
+
+WEBHOOK_PATTERN = re.compile(
+    r"https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+/?")
+
+
+# ============================ armazenamento seguro ===========================
+
+def _dpapi(data, decrypt):
+    import ctypes
+    from ctypes import wintypes
+
+    class BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD),
+                    ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    buf = ctypes.create_string_buffer(data, len(data))
+    src = BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out = BLOB()
+    fn = ctypes.windll.crypt32.CryptUnprotectData if decrypt \
+        else ctypes.windll.crypt32.CryptProtectData
+    ok = fn(ctypes.byref(src), None, None, None, None, 0, ctypes.byref(out))
+    if not ok:
+        raise OSError("DPAPI")
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(out.pbData)
+
+
+def secret_store(text):
+    try:
+        return base64.b64encode(_dpapi(text.encode("utf-8"), False)).decode("ascii")
+    except Exception:
+        return ""
+
+
+def secret_load(blob):
+    try:
+        return _dpapi(base64.b64decode(blob), True).decode("utf-8")
+    except Exception:
+        return ""
+
+
+# ================================ configuração ===============================
+
+DEFAULT_CONFIG = {
+    "language": "pt",
+    "owner_type": "user",
+    "group_id": "",
+    "cookie_enc": "",
+    "auto_refresh": True,
+    "interval": 5,
+    "sound": True,
+    "toast": True,
+    "webhook_url": "",
+    "last_alert_id": 0,
+}
+
+config = dict(DEFAULT_CONFIG)
+_cookie = ""
+_state = {"connected": False, "user": None, "records": []}
+
+
+def load_config():
+    global config
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    if isinstance(data, dict):
+        for k, default in DEFAULT_CONFIG.items():
+            v = data.get(k)
+            if isinstance(default, bool):
+                if isinstance(v, bool):
+                    cfg[k] = v
+            elif isinstance(default, int):
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    cfg[k] = int(v)
+            elif isinstance(v, str):
+                cfg[k] = v
+    if cfg["language"] not in ("pt", "en"):
+        cfg["language"] = "pt"
+    if cfg["owner_type"] not in ("user", "group"):
+        cfg["owner_type"] = "user"
+    cfg["interval"] = min(max(cfg["interval"], MIN_INTERVAL), MAX_INTERVAL)
+    config = cfg
+    return cfg
+
+
+def save_config():
+    tmp = CONFIG_FILE + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, CONFIG_FILE)
+    except OSError:
+        pass
+
+
+# ============================= cliente Roblox ================================
+
+def parse_created(text):
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return datetime.now(timezone.utc)
+
+
+def roblox_session(cookie):
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    s.cookies[".ROBLOSECURITY"] = cookie
+    return s
+
+
+def fetch_whoami(cookie):
+    s = roblox_session(cookie)
+    r = s.get(AUTH_URL, timeout=12)
+    if r.status_code in (401, 403):
+        raise PermissionError("cookie")
+    r.raise_for_status()
+    d = r.json()
+    return {"id": d["id"], "name": d.get("name", ""),
+            "display": d.get("displayName", d.get("name", ""))}
+
+
+def fetch_transactions(cookie, owner_type, owner_id):
+    s = roblox_session(cookie)
+    base = (GROUP_TX_URL if owner_type == "group" else USER_TX_URL).format(id=owner_id)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=FETCH_DAYS)
+    records = []
+    cursor = None
+    for _ in range(PAGE_CAP):
+        params = {"transactionType": "Sale", "limit": 100, "sortOrder": "Desc"}
+        if cursor:
+            params["cursor"] = cursor
+        r = s.get(base, params=params, timeout=15)
+        if r.status_code in (401, 403):
+            raise PermissionError("group" if owner_type == "group" else "cookie")
+        r.raise_for_status()
+        payload = r.json()
+        rows = payload.get("data", [])
+        if not rows:
+            break
+        stop = False
+        for row in rows:
+            created = parse_created(row.get("created", ""))
+            if created < cutoff:
+                stop = True
+                continue
+            details = row.get("details") or {}
+            agent = row.get("agent") or {}
+            currency = row.get("currency") or {}
+            records.append({
+                "id": int(row.get("id", 0)),
+                "created": created,
+                "pending": bool(row.get("isPending", False)),
+                "item": details.get("name") or "—",
+                "item_id": details.get("id"),
+                "buyer": agent.get("name") or "",
+                "amount": int(currency.get("amount", 0) or 0),
+            })
+        cursor = payload.get("nextPageCursor")
+        if stop or not cursor:
+            break
+    records.sort(key=lambda x: x["id"], reverse=True)
+    return records
+
+
+def fetch_pending(cookie, owner_type, owner_id):
+    s = roblox_session(cookie)
+    base = GROUP_SUMMARY_URL if owner_type == "group" else USER_SUMMARY_URL
+    url = base.format(id=owner_id, tf="Year")
+    try:
+        r = s.get(url, timeout=15)
+        if r.status_code in (401, 403, 404):
+            return None
+        r.raise_for_status()
+        data = r.json()
+        if isinstance(data, dict) and data.get("pendingRobux") is not None:
+            return int(data.get("pendingRobux") or 0)
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
+def fetch_balance(cookie, owner_type, owner_id):
+    s = roblox_session(cookie)
+    url = GROUP_CURRENCY_URL.format(id=owner_id) if owner_type == "group" \
+        else USER_CURRENCY_URL
+    try:
+        r = s.get(url, timeout=15)
+        if r.status_code in (401, 403, 404):
+            return None
+        r.raise_for_status()
+        d = r.json()
+        if isinstance(d, dict) and d.get("robux") is not None:
+            return int(d.get("robux") or 0)
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
+_thumb_urls = {}      # asset_id -> imageUrl (cache em memória)
+
+
+def fetch_thumb_urls(cookie, item_ids):
+    ids = [i for i in dict.fromkeys(item_ids) if i and i not in _thumb_urls]
+    if ids:
+        s = roblox_session(cookie)
+        for start in range(0, len(ids), 100):
+            chunk = ids[start:start + 100]
+            try:
+                r = s.get(THUMB_URL, params={
+                    "assetIds": ",".join(str(i) for i in chunk),
+                    "size": "150x150", "format": "Png", "isCircular": "false"},
+                    timeout=15)
+                r.raise_for_status()
+                rows = r.json().get("data", [])
+            except (requests.RequestException, ValueError):
+                continue
+            for entry in rows:
+                tid = entry.get("targetId")
+                src = entry.get("imageUrl")
+                if entry.get("state") == "Completed" and src and tid:
+                    _thumb_urls[tid] = src
+    return {i: _thumb_urls.get(i) for i in item_ids if i}
+
+
+def load_details():
+    try:
+        with open(DETAILS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+_details = load_details()
+
+
+def save_details():
+    try:
+        tmp = DETAILS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_details, f, ensure_ascii=False)
+        os.replace(tmp, DETAILS_FILE)
+    except OSError:
+        pass
+
+
+def fetch_details_map(cookie, item_ids):
+    ids = [str(i) for i in dict.fromkeys(item_ids) if i and str(i) not in _details]
+    if ids:
+        s = roblox_session(cookie)
+        got = False
+        for i in ids[:60]:
+            try:
+                r = s.get(ASSET_DETAILS_URL.format(id=i), timeout=15)
+                if r.status_code == 429:
+                    break
+                if r.status_code in (400, 403, 404):
+                    _details[i] = {"type": "", "category": "", "created": ""}
+                    got = True
+                    continue
+                if r.status_code >= 400:
+                    continue
+                d = r.json()
+                tlabel, cat = ASSET_TYPES.get(d.get("AssetTypeId"), ("Item", "Other"))
+                _details[i] = {"type": tlabel, "category": cat,
+                               "created": d.get("Created") or ""}
+                got = True
+            except (requests.RequestException, ValueError):
+                continue
+        if got:
+            save_details()
+    return {str(i): _details.get(str(i), {}) for i in item_ids if i}
+
+
+# ================================= agregação =================================
+
+def window_bounds(period):
+    now = datetime.now().astimezone()
+    if period == "today":
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        start = now - timedelta(days=PERIOD_DAYS.get(period, 30))
+    prev_start = start - (now - start)
+    return prev_start, start, now
+
+
+def delta_pct(cur, prev):
+    if prev <= 0:
+        return None
+    return (cur - prev) / prev * 100.0
+
+
+def summarize(records, period):
+    prev_start, start, now = window_bounds(period)
+    cur = {"sales": 0, "revenue": 0, "pending": 0, "items": set()}
+    prev = {"sales": 0, "revenue": 0}
+    per_item, per_item_prev = {}, {}
+    for r in records:
+        local = r["created"].astimezone()
+        if local >= start:
+            cur["sales"] += 1
+            cur["revenue"] += r["amount"]
+            cur["items"].add(r["item"])
+            if r["pending"]:
+                cur["pending"] += r["amount"]
+            it = per_item.setdefault(r["item"], {"sales": 0, "revenue": 0})
+            it["sales"] += 1
+            it["revenue"] += r["amount"]
+        elif prev_start <= local < start:
+            prev["sales"] += 1
+            prev["revenue"] += r["amount"]
+            pit = per_item_prev.setdefault(r["item"], {"sales": 0, "revenue": 0})
+            pit["sales"] += 1
+            pit["revenue"] += r["amount"]
+    cur["items"] = len(cur["items"])
+    for name, v in per_item.items():
+        old = per_item_prev.get(name, {"sales": 0, "revenue": 0})
+        v["d_sales"] = delta_pct(v["sales"], old["sales"])
+        v["d_revenue"] = delta_pct(v["revenue"], old["revenue"])
+    top = sorted(per_item.items(),
+                 key=lambda kv: (kv[1]["revenue"], kv[1]["sales"]), reverse=True)
+    return cur, prev, top
+
+
+def _chart_data(records, days=FETCH_DAYS):
+    today = datetime.now().astimezone().date()
+    dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
+    idx = {d: k for k, d in enumerate(dates)}
+    totals = [0] * days
+    per_item = {}
+    for r in records:
+        d = r["created"].astimezone().date()
+        k = idx.get(d)
+        if k is None:
+            continue
+        totals[k] += r["amount"]
+        per_item.setdefault(r["item"], [0] * days)
+        per_item[r["item"]][k] += r["amount"]
+    ranked = sorted(per_item.items(), key=lambda kv: sum(kv[1]), reverse=True)
+    series = [{"name": "Total", "values": totals, "isTotal": True}]
+    for name, vals in ranked[:5]:
+        series.append({"name": name, "values": vals, "isTotal": False})
+    if len(ranked) > 5:
+        other = [0] * days
+        for _, vals in ranked[5:]:
+            for k in range(days):
+                other[k] += vals[k]
+        series.append({"name": "Outros", "values": other, "isTotal": False})
+    return {"dates": [d.isoformat() for d in dates], "series": series}
+
+
+# ============================= montagem da UI ================================
+
+def _owner():
+    ot = config["owner_type"]
+    if ot == "group":
+        oid = (config.get("group_id") or "").strip()
+        return ot, oid
+    user = _state.get("user") or {}
+    return ot, user.get("id")
+
+
+def _item_payload(name, v, name2id, thumbs, details):
+    aid = name2id.get(name)
+    det = details.get(str(aid), {}) if aid else {}
+    return {
+        "name": name, "assetId": aid,
+        "type": det.get("type") or "", "category": det.get("category") or "",
+        "created": det.get("created") or "",
+        "sales": v["sales"], "revenue": v["revenue"],
+        "dSales": v.get("d_sales"), "dRevenue": v.get("d_revenue"),
+        "thumb": thumbs.get(aid) if aid else None,
+    }
+
+
+def refresh_data():
+    """Busca na API do Roblox e guarda em cache (_state). Retorna erro ou None."""
+    ot, oid = _owner()
+    if ot == "group" and not oid:
+        return "no_group"
+    if not oid:
+        return "not_connected"
+    try:
+        records = fetch_transactions(_cookie, ot, oid)
+    except PermissionError as e:
+        return "group" if str(e) == "group" else "cookie"
+    except requests.RequestException:
+        return "network"
+    _state["records"] = records
+    pending = fetch_pending(_cookie, ot, oid)
+    if pending is None:
+        pending = sum(r["amount"] for r in records if r["pending"])
+    _state["pending"] = pending
+    _state["balance"] = fetch_balance(_cookie, ot, oid)
+    name2id = {}
+    for r in records:
+        if r["item"] not in name2id and r["item_id"]:
+            name2id[r["item"]] = r["item_id"]
+    _state["name2id"] = name2id
+    ids = [i for i in dict.fromkeys(r["item_id"] for r in records) if i]
+    _state["details"] = fetch_details_map(_cookie, ids)
+    _state["thumbs"] = fetch_thumb_urls(_cookie, ids)
+    return None
+
+
+def build_dashboard(period, alert=False, refetch=True):
+    """Monta o painel. refetch=False reaproveita o cache (troca de período é
+    instantânea); só re-busca na API no refresh manual/automático."""
+    if period not in PERIOD_DAYS:
+        period = "30d"
+    if not _cookie:
+        return {"error": "not_connected"}
+
+    new_sales = []
+    if refetch or not _state.get("records"):
+        err = refresh_data()
+        if err:
+            return {"error": err}
+        records = _state["records"]
+        thumbs = _state.get("thumbs", {})
+        # deteta vendas novas (só com dados frescos; a 1a carga só cria a referência)
+        max_id = max((r["id"] for r in records), default=0)
+        if config.get("last_alert_id", 0) == 0:
+            config["last_alert_id"] = max_id
+            save_config()
+        elif alert and max_id > config["last_alert_id"]:
+            new_records = [r for r in records if r["id"] > config["last_alert_id"]]
+            config["last_alert_id"] = max_id
+            save_config()
+            _send_webhooks(new_records)
+            new_sales = [{
+                "item": r["item"], "amount": r["amount"], "buyer": r["buyer"],
+                "thumb": thumbs.get(r["item_id"]) if r["item_id"] else None,
+            } for r in sorted(new_records, key=lambda x: x["id"])]
+
+    records = _state.get("records") or []
+    pending = _state.get("pending", 0)
+    balance = _state.get("balance")
+    name2id = _state.get("name2id", {})
+    thumbs = _state.get("thumbs", {})
+    details = _state.get("details", {})
+
+    cur, prev, top = summarize(records, period)
+    feed = sorted(records, key=lambda x: x["id"], reverse=True)[:FEED_VIEW]
+
+    top_items = [_item_payload(n, v, name2id, thumbs, details)
+                 for n, v in top[:TABLE_LIMIT]]
+
+    sell = max(top, key=lambda kv: (kv[1]["sales"], kv[1]["revenue"])) if top else None
+    gross = top[0] if top else None
+    highlights = {
+        "selling": _item_payload(sell[0], sell[1], name2id, thumbs, details)
+        if sell else None,
+        "grossing": _item_payload(gross[0], gross[1], name2id, thumbs, details)
+        if gross else None,
+    }
+
+    feed_items = [{
+        "item": r["item"], "assetId": r["item_id"],
+        "created": r["created"].isoformat(), "buyer": r["buyer"],
+        "pending": r["pending"], "amount": r["amount"],
+        "thumb": thumbs.get(r["item_id"]) if r["item_id"] else None,
+    } for r in feed]
+
+    return {
+        "connected": True,
+        "user": _state.get("user"),
+        "period": period,
+        "updatedAt": datetime.now().isoformat(),
+        "kpis": {
+            "balance": balance, "pending": pending,
+            "revenue": cur["revenue"], "sales": cur["sales"], "items": cur["items"],
+            "dRevenue": delta_pct(cur["revenue"], prev["revenue"]),
+            "dSales": delta_pct(cur["sales"], prev["sales"]),
+        },
+        "highlights": highlights,
+        "top": top_items,
+        "feed": feed_items,
+        "chart": _chart_data(records),
+        "newSales": new_sales,
+    }
+
+
+def _send_webhooks(records):
+    url = (config.get("webhook_url") or "").strip()
+    if not (url and WEBHOOK_PATTERN.match(url)):
+        return
+    for r in records[:10]:
+        try:
+            requests.post(url, json={"embeds": [{
+                "title": "Nova venda — UGC Tracker 45s",
+                "description": f"**{r['item']}**\n+{r['amount']} Robux",
+                "color": 3129750,
+            }]}, timeout=8)
+        except requests.RequestException:
+            pass
+
+
+def export_csv_text():
+    records = _state.get("records") or []
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["id", "data", "item", "comprador", "robux", "pendente"])
+    for r in sorted(records, key=lambda x: x["id"], reverse=True):
+        w.writerow([r["id"], r["created"].astimezone().strftime("%Y-%m-%d %H:%M"),
+                    r["item"], r["buyer"], r["amount"],
+                    "sim" if r["pending"] else "nao"])
+    return buf.getvalue()
+
+
+# ================================ conexão ====================================
+
+def init():
+    load_config()
+    global _cookie
+    _cookie = secret_load(config["cookie_enc"]) if config["cookie_enc"] else ""
+    if _cookie:
+        try:
+            _state["user"] = fetch_whoami(_cookie)
+            _state["connected"] = True
+        except Exception:
+            _state["user"] = None
+            _state["connected"] = False
+
+
+def connect(cookie):
+    global _cookie
+    cookie = (cookie or "").strip()
+    if not cookie:
+        return {"error": "empty"}
+    try:
+        user = fetch_whoami(cookie)
+    except PermissionError:
+        return {"error": "cookie"}
+    except requests.RequestException:
+        return {"error": "network"}
+    _cookie = cookie
+    _state["user"] = user
+    _state["connected"] = True
+    config["cookie_enc"] = secret_store(cookie)
+    save_config()
+    return {"ok": True, "user": user}
+
+
+def disconnect():
+    global _cookie
+    _cookie = ""
+    _state.update({"connected": False, "user": None, "records": []})
+    config["cookie_enc"] = ""
+    save_config()
+    return {"ok": True}
+
+
+def safe_config():
+    return {
+        "language": config["language"],
+        "owner_type": config["owner_type"],
+        "group_id": config["group_id"],
+        "auto_refresh": config["auto_refresh"],
+        "interval": config["interval"],
+        "sound": config["sound"],
+        "toast": config["toast"],
+        "has_webhook": bool(config["webhook_url"]),
+        "webhook_url": config["webhook_url"],
+        "connected": _state["connected"],
+        "user": _state["user"],
+        "version": APP_VERSION,
+    }
+
+
+def set_config(patch):
+    if not isinstance(patch, dict):
+        return safe_config()
+    for k in ("language", "owner_type", "group_id", "webhook_url"):
+        if k in patch and isinstance(patch[k], str):
+            config[k] = patch[k]
+    for k in ("auto_refresh", "sound", "toast"):
+        if k in patch and isinstance(patch[k], bool):
+            config[k] = patch[k]
+    if "interval" in patch:
+        try:
+            config["interval"] = min(max(int(patch["interval"]), MIN_INTERVAL),
+                                     MAX_INTERVAL)
+        except (ValueError, TypeError):
+            pass
+    if config["language"] not in ("pt", "en"):
+        config["language"] = "pt"
+    if config["owner_type"] not in ("user", "group"):
+        config["owner_type"] = "user"
+    save_config()
+    return safe_config()
+
+
+# ================================ auto-update ================================
+
+def version_tuple(text):
+    return tuple(int(p) for p in re.findall(r"\d+", text)[:3])
+
+
+def check_update():
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": UA},
+            timeout=10)
+        if r.status_code != 200:
+            return None
+        d = r.json()
+        tag = str(d.get("tag_name") or "")
+        html = str(d.get("html_url") or "")
+        if not (version_tuple(tag) and version_tuple(tag) > version_tuple(APP_VERSION)):
+            return None
+        if not html.startswith("https://github.com/"):
+            return None
+        for a in d.get("assets", []):
+            n = (a.get("name") or "").lower()
+            if n.endswith(".exe") and "setup" not in n and "uninstall" not in n:
+                url = a.get("browser_download_url", "")
+                if url.startswith("https://github.com/"):
+                    return {"version": tag.lstrip("vV"), "url": url,
+                            "size": a.get("size", 0), "html": html}
+    except (requests.RequestException, ValueError, KeyError):
+        return None
+    return None
+
+
+def download_update(url, size):
+    if not getattr(sys, "frozen", False):
+        raise RuntimeError("not frozen")
+    cur = sys.executable
+    folder = os.path.dirname(cur)
+    new = os.path.join(folder, "update_new.exe")
+    with requests.get(url, stream=True, timeout=120,
+                      headers={"User-Agent": UA}) as r:
+        r.raise_for_status()
+        with open(new, "wb") as f:
+            for chunk in r.iter_content(65536):
+                if chunk:
+                    f.write(chunk)
+    if size and os.path.getsize(new) != size:
+        os.remove(new)
+        raise IOError("download incompleto")
+    bat = os.path.join(folder, "update_apply.bat")
+    with open(bat, "w", encoding="ascii", errors="ignore") as f:
+        f.write("@echo off\r\n")
+        f.write("ping 127.0.0.1 -n 3 >nul\r\n")
+        f.write(f'move /y "{new}" "{cur}" >nul\r\n')
+        f.write(f'start "" "{cur}"\r\n')
+        f.write('del "%~f0"\r\n')
+    subprocess.Popen(["cmd", "/c", bat], creationflags=DETACHED)

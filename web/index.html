@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGC Tracker 45s</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ÍCONE DE ROBUX (símbolo SVG reutilizável) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="robux" viewBox="0 0 100 100">
+    <path fill-rule="evenodd" d="M18.82 21.00 L40.47 8.50 Q50.00 3.00 59.53 8.50 L81.18 21.00 Q90.70 26.50 90.70 37.50 L90.70 62.50 Q90.70 73.50 81.18 79.00 L59.53 91.50 Q50.00 97.00 40.47 91.50 L18.82 79.00 Q9.30 73.50 9.30 62.50 L9.30 37.50 Q9.30 26.50 18.82 21.00 Z M27.48 28.00 L42.21 19.50 Q50.00 15.00 57.79 19.50 L72.52 28.00 Q80.31 32.50 80.31 41.50 L80.31 58.50 Q80.31 67.50 72.52 72.00 L57.79 80.50 Q50.00 85.00 42.21 80.50 L27.48 72.00 Q19.69 67.50 19.69 58.50 L19.69 41.50 Q19.69 32.50 27.48 28.00 Z M30.95 31.00 L43.07 24.00 Q50.00 20.00 56.93 24.00 L69.05 31.00 Q75.98 35.00 75.98 43.00 L75.98 57.00 Q75.98 65.00 69.05 69.00 L56.93 76.00 Q50.00 80.00 43.07 76.00 L30.95 69.00 Q24.02 65.00 24.02 57.00 L24.02 43.00 Q24.02 35.00 30.95 31.00 Z M37.00 59.00 L37.00 41.00 Q37.00 37.00 41.00 37.00 L59.00 37.00 Q63.00 37.00 63.00 41.00 L63.00 59.00 Q63.00 63.00 59.00 63.00 L41.00 63.00 Q37.00 63.00 37.00 59.00 Z"/>
+  </symbol>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-name">UGC Tracker <b>45s</b></span>
+    <span class="brand-sub" data-i18n="tagline">Acompanhe as vendas dos seus itens em tempo real</span>
+  </div>
+  <div class="topbar-actions">
+    <button id="accountChip" class="chip">
+      <span class="dot"></span><span id="accountText" data-i18n="not_connected">Conectar conta</span>
+    </button>
+    <button id="refreshBtn" class="btn-accent"><span class="ico">⟳</span><span data-i18n="refresh">Atualizar</span></button>
+    <button id="updateBtn" class="btn-accent hidden"><span class="ico">⭳</span><span data-i18n="update">Atualizar app</span></button>
+    <button id="settingsBtn" class="icon-btn" title="Configurações">⚙</button>
+  </div>
+</header>
+
+<main id="page" class="page">
+
+  <div class="controls">
+    <div id="periodSeg" class="segmented">
+      <button data-period="today" data-i18n="p_today">Hoje</button>
+      <button data-period="7d" data-i18n="p_7d">7 dias</button>
+      <button class="active" data-period="30d" data-i18n="p_30d">30 dias</button>
+    </div>
+    <span id="statusText" class="status"></span>
+  </div>
+
+  <section id="kpiRow" class="kpi-row"></section>
+
+  <section id="highlightRow" class="highlight-row"></section>
+
+  <section class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2 data-i18n="chart_title">Receita por dia</h2>
+        <p class="muted" data-i18n="chart_hint">passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item</p>
+      </div>
+      <div class="chart-controls">
+        <div id="granSeg" class="segmented small">
+          <button class="active" data-gran="day" data-i18n="g_day">Dia</button>
+          <button data-gran="week" data-i18n="g_week">Semana</button>
+          <button data-gran="month" data-i18n="g_month">Mês</button>
+        </div>
+        <div id="rangeSeg" class="segmented small">
+          <button data-range="7">7d</button>
+          <button class="active" data-range="14">14d</button>
+          <button data-range="30">30d</button>
+          <button data-range="0" data-i18n="range_all">Tudo</button>
+        </div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+      <div id="chartTip" class="chart-tip hidden"></div>
+    </div>
+    <div id="legend" class="legend"></div>
+  </section>
+
+  <section class="bottom">
+    <section class="card table-card">
+      <div class="card-head"><h2 data-i18n="top_title">Itens mais vendidos</h2></div>
+      <div class="table-scroll">
+        <table class="items">
+          <thead>
+            <tr>
+              <th class="col-item" data-i18n="item_col">Item</th>
+              <th data-i18n="col_type">Tipo</th>
+              <th data-i18n="col_category">Categoria</th>
+              <th data-i18n="col_created">Criado</th>
+              <th class="num" data-i18n="col_sales_h">Vendas</th>
+              <th class="num" data-i18n="col_revenue_h">Receita ▾</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card feed-card">
+      <div class="card-head">
+        <h2 data-i18n="feed_title">Vendas recentes</h2>
+        <button id="exportBtn" class="ghost-btn" data-i18n="export">Exportar CSV</button>
+      </div>
+      <div id="feedList" class="feed-list"></div>
+    </section>
+  </section>
+
+  <footer class="footer">
+    <span>UGC TRACKER 45s v<span id="verLabel"></span></span>
+    <span>FEITO POR 45s · @desnorte</span>
+  </footer>
+</main>
+
+<!-- MODAL: conectar -->
+<div id="connectModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 data-i18n="connect_title">Conectar conta Roblox</h3>
+    <p class="muted" data-i18n="connect_help">Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.</p>
+    <div class="warn" data-i18n="connect_warn">⚠ Nunca compartilhe esse cookie com ninguém. Ele dá acesso à sua conta.</div>
+    <textarea id="cookieInput" rows="4" placeholder="_|WARNING:-DO-NOT-SHARE-THIS...|_..."></textarea>
+    <div id="connectErr" class="form-err hidden"></div>
+    <div class="modal-actions">
+      <button id="connectCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
+      <button id="connectGo" class="btn-accent" data-i18n="connect_do">Conectar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: configurações -->
+<div id="settingsModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 data-i18n="settings_title">Configurações</h3>
+
+    <label class="field-label" data-i18n="source">Origem das vendas</label>
+    <div id="ownerSeg" class="segmented">
+      <button data-owner="user" data-i18n="owner_user">Minha conta</button>
+      <button data-owner="group" data-i18n="owner_group">Grupo</button>
+    </div>
+    <div id="groupField" class="field hidden">
+      <label class="field-label" data-i18n="group_id">ID do grupo</label>
+      <input id="groupInput" type="text" placeholder="123456789">
+    </div>
+
+    <label class="field-label" data-i18n="interval">Atualização automática (min)</label>
+    <input id="intervalInput" type="number" min="1" max="120">
+
+    <div class="toggles">
+      <label class="toggle"><input type="checkbox" id="autoRefresh"><span data-i18n="auto_refresh">Atualizar sozinho</span></label>
+      <label class="toggle"><input type="checkbox" id="soundToggle"><span data-i18n="sound">Som em novas vendas</span></label>
+      <label class="toggle"><input type="checkbox" id="toastToggle"><span data-i18n="toast">Notificações</span></label>
+    </div>
+
+    <label class="field-label" data-i18n="language">Idioma</label>
+    <div id="langSeg" class="segmented">
+      <button data-lang="pt">Português</button>
+      <button data-lang="en">English</button>
+    </div>
+
+    <div class="modal-actions spread">
+      <button id="disconnectBtn" class="danger-btn" data-i18n="disconnect">Desconectar</button>
+      <div>
+        <button id="settingsCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
+        <button id="settingsSave" class="btn-accent" data-i18n="save">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toastHost" class="toast-host"></div>
+
+<script src="js/chart.umd.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

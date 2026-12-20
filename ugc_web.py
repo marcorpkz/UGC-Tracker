@@ -1,0 +1,89 @@
+"""UGC Tracker 45s — interface web (pywebview + WebView2).
+
+Mostra a página web em uma janela nativa leve e expõe o backend (ugc_core)
+para o JavaScript via a ponte js_api.
+"""
+import os
+import sys
+import threading
+import webbrowser
+
+import webview
+
+import ugc_core as core
+
+if getattr(sys, "frozen", False):
+    WEB_DIR = os.path.join(sys._MEIPASS, "web")  # noqa: SLF001
+else:
+    WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+
+INDEX = os.path.join(WEB_DIR, "index.html")
+
+
+class Api:
+    """Métodos chamados do JS via window.pywebview.api.<nome>(...)."""
+
+    def boot(self):
+        return core.safe_config()
+
+    def connect(self, cookie):
+        return core.connect(cookie)
+
+    def disconnect(self):
+        return core.disconnect()
+
+    def dashboard(self, period, alert=False, refetch=True):
+        try:
+            return core.build_dashboard(period, alert, refetch)
+        except Exception as e:  # nunca deixa a UI travada sem resposta
+            return {"error": "unexpected", "detail": str(e)}
+
+    def get_settings(self):
+        return core.safe_config()
+
+    def save_settings(self, patch):
+        return core.set_config(patch)
+
+    def export_csv(self):
+        return {"ok": True, "csv": core.export_csv_text()}
+
+    def check_update(self):
+        return core.check_update()
+
+    def do_update(self, url, size):
+        try:
+            core.download_update(url, size or 0)
+            # fecha para o .bat substituir o executável e reabrir
+            for w in webview.windows:
+                w.destroy()
+            return {"ok": True}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def open_external(self, url):
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            webbrowser.open(url)
+        return {"ok": True}
+
+    def is_frozen(self):
+        return bool(getattr(sys, "frozen", False))
+
+
+def main():
+    core.init()
+    api = Api()
+    webview.create_window(
+        core.APP_NAME,
+        url=INDEX,
+        js_api=api,
+        width=1500,
+        height=950,
+        min_size=(1120, 720),
+        background_color="#0A0B0D",
+        text_select=False,
+    )
+    webview.start(http_server=True, gui="edgechromium")
+
+
+if __name__ == "__main__":
+    main()
