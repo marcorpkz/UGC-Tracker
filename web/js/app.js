@@ -14,7 +14,8 @@ const STR = {
   pt:{tagline:"Acompanhe as vendas dos seus itens em tempo real",not_connected:"Conectar conta",
     refresh:"Atualizar",update:"Atualizar app",p_today:"Hoje",p_7d:"7 dias",p_30d:"30 dias",
     p_custom:"Personalizado",date_to:"até",date_apply:"Aplicar",
-    chart_title:"Receita por dia",chart_hint:"passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item",
+    chart_title:"Receita por dia",sales_title:"Vendas por dia",m_robux:"Robux",m_sales:"Vendas",
+    chart_hint:"passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item",
     range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
     col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita ▾",
@@ -30,12 +31,15 @@ const STR = {
     connected_as:"Conectado como {n}",updated_at:"Atualizado {t}",never:"nunca",now:"agora",
     loading:"carregando…",empty_top:"Sem vendas no período",empty_feed:"Nenhuma venda ainda",
     connect_prompt:"Conecte a sua conta para ver as vendas",new_sale:"Nova venda!",
+    d_roblox:"Ver no Roblox",d_close:"Fechar",d_avg:"Ticket médio",
+    d_first:"Primeira venda",d_last:"Última venda",
     err_cookie:"Cookie inválido ou expirado",err_group:"Sem acesso ao grupo (precisa de permissão)",
     err_network:"Sem conexão",err_nogroup:"Defina o ID do grupo nas configurações"},
   en:{tagline:"Track your item sales in real time",not_connected:"Connect account",
     refresh:"Refresh",update:"Update app",p_today:"Today",p_7d:"7 days",p_30d:"30 days",
     p_custom:"Custom",date_to:"to",date_apply:"Apply",
-    chart_title:"Revenue per day",chart_hint:"hover the points for details · double-click a legend to isolate the item",
+    chart_title:"Revenue per day",sales_title:"Sales per day",m_robux:"Robux",m_sales:"Sales",
+    chart_hint:"hover the points for details · double-click a legend to isolate the item",
     range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
     col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue ▾",feed_title:"Recent sales",
@@ -50,6 +54,8 @@ const STR = {
     connected_as:"Connected as {n}",updated_at:"Updated {t}",never:"never",now:"now",
     loading:"loading…",empty_top:"No sales in period",empty_feed:"No sales yet",
     connect_prompt:"Connect your account to see sales",new_sale:"New sale!",
+    d_roblox:"View on Roblox",d_close:"Close",d_avg:"Avg price",
+    d_first:"First sale",d_last:"Last sale",
     err_cookie:"Invalid or expired cookie",err_group:"No access to group (needs permission)",
     err_network:"No connection",err_nogroup:"Set the group ID in settings"}
 };
@@ -98,11 +104,13 @@ let period = "30d";
 let customStart = null, customEnd = null;   // intervalo de datas (YYYY-MM-DD)
 let chartRange = 14;
 let chartGran = "day";    // day | week | month
+let chartMetric = "robux";   // robux | sales
 let chartFull = null;     // {dates, series} (diário, janela inteira)
 let chartView = null;     // {labels, heads, series} já agrupado
 let chartObj = null;
 let hiddenSeries = new Set();
 let lastData = null;
+let detailChart = null, detailMetric = "robux", detailData = null;
 
 /* =============================== i18n DOM ================================= */
 function applyI18n(){
@@ -144,6 +152,7 @@ function renderHighlights(h){
   const row=$("#highlightRow"); row.innerHTML="";
   const make=(cap,item,valHtml)=>{
     const c=el("div","card highlight");
+    if(item&&item.assetId){ c.dataset.itemId=item.assetId; c.classList.add("clickable"); }
     c.innerHTML = thumbHtml(item&&item.thumb,"thumb")+
       `<div><div class="cap">${t(cap)}</div>
        <div class="name">${item?item.name:"—"}</div>
@@ -166,6 +175,7 @@ function renderTable(items){
   }
   for(const it of items){
     const tr=el("tr");
+    if(it.assetId){ tr.dataset.itemId=it.assetId; tr.classList.add("clickable"); }
     tr.innerHTML =
       `<td><div class="cell-item">${thumbHtml(it.thumb,"")}<span class="nm">${it.name}</span></div></td>
        <td class="td-dim">${it.type||"—"}</td>
@@ -185,6 +195,7 @@ function renderFeed(feed){
     const meta = relTime(r.created) + (r.buyer?`  ·  ${r.buyer}`:"") +
       (r.pending?`  ·  ${t("kpi_pending").toLowerCase()}`:"");
     const row=el("div","feed-row");
+    if(r.assetId){ row.dataset.itemId=r.assetId; row.classList.add("clickable"); }
     row.innerHTML = thumbHtml(r.thumb,"")+
       `<div class="fr-main"><div class="fr-item">${r.item}</div>
        <div class="fr-meta">${meta}</div></div>
@@ -204,7 +215,8 @@ function sliceRange(full, range){
   const start=n-k;
   return {
     dates: full.dates.slice(start),
-    series: full.series.map(s=>({...s, values:s.values.slice(start)}))
+    series: full.series.map(s=>({...s, values:s.values.slice(start),
+      counts:(s.counts||[]).slice(start)}))
   };
 }
 
@@ -220,7 +232,8 @@ function monthLabel(key){
 function bucketize(data, gran){
   if(gran==="day"){
     return {labels:data.dates.map(fmtDay), heads:data.dates.map(fmtDate),
-      series:data.series.map(s=>({name:s.name,isTotal:s.isTotal,values:s.values.slice()}))};
+      series:data.series.map(s=>({name:s.name,isTotal:s.isTotal,
+        values:s.values.slice(), counts:(s.counts||[]).slice()}))};
   }
   const keyFn = gran==="week" ? weekMonday : (iso=>iso.slice(0,7));
   const order=[], pos={};
@@ -232,7 +245,8 @@ function bucketize(data, gran){
   const labels=order.map(b=> gran==="week"?fmtDay(b.key):monthLabel(b.key));
   const heads =order.map(b=> gran==="week"?t("week_of",{d:fmtDay(b.key)}):monthLabel(b.key));
   const series=data.series.map(s=>({name:s.name,isTotal:s.isTotal,
-    values:order.map(b=>b.idxs.reduce((a,i)=>a+s.values[i],0))}));
+    values:order.map(b=>b.idxs.reduce((a,i)=>a+s.values[i],0)),
+    counts:order.map(b=>b.idxs.reduce((a,i)=>a+((s.counts||[])[i]||0),0))}));
   return {labels, heads, series};
 }
 
@@ -252,10 +266,12 @@ const crosshair = {
 
 function buildChart(){
   chartView=bucketize(sliceRange(chartFull, chartRange), chartGran);
+  const field = chartMetric==="sales" ? "counts" : "values";
+  $("#chartTitle").textContent = chartMetric==="sales" ? t("sales_title") : t("chart_title");
   const ds=chartView.series.map((s,i)=>{
     const col=seriesColor(i,s.isTotal);
     return {
-      label:s.name, data:s.values, borderColor:col, backgroundColor:col,
+      label:s.name, data:s[field], borderColor:col, backgroundColor:col,
       pointBackgroundColor:col, pointBorderColor:"#0A0B0D", pointBorderWidth:1,
       borderWidth:s.isTotal?3:2, tension:.4, fill:false,
       pointRadius:2.2, pointHoverRadius:7, pointHoverBorderWidth:2,
@@ -289,13 +305,15 @@ function externalTip(ctx){
   if(!m || m.opacity===0 || !chartView){ tip.classList.add("hidden"); return; }
   const idx=m.dataPoints?.[0]?.dataIndex;
   if(idx==null){ tip.classList.add("hidden"); return; }
+  const field = chartMetric==="sales" ? "counts" : "values";
+  const icon = chartMetric==="sales" ? "" : RBX;
   let rows="";
   chartView.series.forEach((s,i)=>{
     if(hiddenSeries.has(s.name)) return;
     const col=seriesColor(i,s.isTotal);
     rows += `<div class="t-row"><span class="d" style="background:${col}"></span>
       <span class="t-name">${s.name.length>26?s.name.slice(0,25)+"…":s.name}</span>
-      <span class="t-val">${RBX}${fmt(s.values[idx])}</span></div>`;
+      <span class="t-val">${icon}${fmt(s[field][idx])}</span></div>`;
   });
   tip.innerHTML=`<div class="t-date">${chartView.heads[idx]}</div>${rows}`;
   const wrap=$(".chart-wrap").getBoundingClientRect();
@@ -417,6 +435,61 @@ function setAccount(on, user){
 function openModal(id){ $(id).classList.remove("hidden"); }
 function closeModal(id){ $(id).classList.add("hidden"); }
 
+/* ---- detalhe do item ---- */
+function statTile(cap, valHtml){
+  return `<div class="dt-stat"><div class="dt-cap">${cap}</div><div class="dt-val">${valHtml}</div></div>`;
+}
+function buildDetailChart(){
+  if(!detailData) return;
+  if(detailChart){ detailChart.destroy(); detailChart=null; }
+  const field = detailMetric==="sales" ? "counts" : "values";
+  const unit = detailMetric==="sales" ? t("m_sales").toLowerCase() : "Robux";
+  const ctx=$("#detailChart").getContext("2d");
+  detailChart=new Chart(ctx,{
+    type:"line",
+    data:{labels:detailData.dates.map(fmtDay),
+      datasets:[{data:detailData[field], borderColor:"#2FC896",
+        backgroundColor:"rgba(47,200,150,.12)", borderWidth:2, tension:.4, fill:true,
+        pointRadius:0, pointHoverRadius:5, pointBackgroundColor:"#2FC896"}]},
+    options:{responsive:true, maintainAspectRatio:false, animation:{duration:400},
+      interaction:{mode:"index", intersect:false},
+      plugins:{legend:{display:false},
+        tooltip:{backgroundColor:"#12151A", borderColor:"#1E222A", borderWidth:1,
+          titleColor:"#9AA0A6", bodyColor:"#ECEDEE", padding:10, displayColors:false,
+          callbacks:{label:c=>" "+fmt(c.parsed.y)+" "+unit}}},
+      scales:{x:{grid:{color:"#1B1F26"}, border:{display:false},
+          ticks:{color:"#646A72", font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:8}},
+        y:{grid:{color:"#1B1F26"}, border:{display:false}, beginAtZero:true,
+          ticks:{color:"#646A72", font:{size:10}, maxTicksLimit:4}}}}
+  });
+}
+async function openItemDetail(assetId){
+  if(!assetId) return;
+  const d=await api("item_detail", assetId);
+  if(!d || d.error) return;
+  $("#dtThumb").className = "dt-thumb" + (d.thumb?"":" ph");
+  $("#dtThumb").style.backgroundImage = d.thumb ? `url(${d.thumb})` : "";
+  $("#dtName").textContent = d.name || "—";
+  $("#dtMeta").textContent = [d.type, d.category].filter(Boolean).join("  ·  ")
+    + (d.created ? `  ·  ${t("col_created")} ${fmtDate(d.created)}` : "");
+  $("#dtStats").innerHTML =
+    statTile(t("kpi_sales"), fmt(d.sales)) +
+    statTile(t("kpi_revenue"), RBX+fmt(d.revenue)) +
+    statTile(t("d_avg"), RBX+fmt(d.avg)) +
+    statTile(t("kpi_pending"), RBX+fmt(d.pendingAmount)) +
+    statTile(t("d_first"), fmtDate(d.first)) +
+    statTile(t("d_last"), fmtDate(d.last));
+  $("#dtRoblox").onclick=()=> api("open_external", "https://www.roblox.com/catalog/"+d.assetId);
+  detailData=d.chart; detailMetric="robux";
+  document.querySelectorAll("#dtMetricSeg button").forEach(x=>x.classList.toggle("active", x.dataset.dmetric==="robux"));
+  openModal("#detailModal");
+  buildDetailChart();
+}
+function closeDetail(){
+  closeModal("#detailModal");
+  if(detailChart){ detailChart.destroy(); detailChart=null; }
+}
+
 function openConnect(){ $("#cookieInput").value=""; $("#connectErr").classList.add("hidden");
   openModal("#connectModal"); }
 
@@ -506,6 +579,12 @@ function wire(){
     document.querySelectorAll("#granSeg button").forEach(x=>x.classList.toggle("active",x===b));
     if(chartFull) buildChart();
   });
+  $("#metricSeg").addEventListener("click",e=>{
+    const b=e.target.closest("button"); if(!b)return;
+    chartMetric=b.dataset.metric;
+    document.querySelectorAll("#metricSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    if(chartFull) buildChart();
+  });
   $("#refreshBtn").onclick=()=>loadDashboard(false);
   $("#accountChip").onclick=()=>{ cfg&&cfg.connected?openSettings():openConnect(); };
   $("#settingsBtn").onclick=openSettings;
@@ -526,6 +605,18 @@ function wire(){
     a.href=URL.createObjectURL(blob); a.download="ugc_vendas.csv"; a.click();
   };
   $("#updateBtn").onclick=async()=>{ if(window.__update) api("do_update",window.__update.url,window.__update.size); };
+  const openFromClick=e=>{ const n=e.target.closest("[data-item-id]"); if(n) openItemDetail(n.dataset.itemId); };
+  $("#tableBody").addEventListener("click", openFromClick);
+  $("#highlightRow").addEventListener("click", openFromClick);
+  $("#feedList").addEventListener("click", openFromClick);
+  $("#dtClose").onclick=closeDetail;
+  $("#dtCloseBtn").onclick=closeDetail;
+  $("#dtMetricSeg").addEventListener("click",e=>{
+    const b=e.target.closest("button"); if(!b)return;
+    detailMetric=b.dataset.dmetric;
+    document.querySelectorAll("#dtMetricSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    buildDetailChart();
+  });
 }
 
 async function checkUpdate(){
@@ -565,7 +656,17 @@ function mock(method, args){
   if(method==="check_update") return null;
   if(method==="export_csv") return {ok:true,csv:"id,item,robux\n1,Teste,100\n"};
   if(method==="dashboard") return mockDash();
+  if(method==="item_detail") return mockItemDetail(args[0]);
   return {};
+}
+function mockItemDetail(id){
+  const days=30, dates=[], vals=[]; const base=new Date();
+  for(let i=days-1;i>=0;i--){ const d=new Date(base); d.setDate(d.getDate()-i);
+    dates.push(d.toISOString().slice(0,10)); vals.push(Math.round(40+60*Math.random())); }
+  return {assetId:id||1000, name:"Dark Red Cross Beanie", type:"Hat", category:"Head Accessories",
+    created:"2026-10-31T12:00:00Z", thumb:null, sales:50, revenue:2800, avg:56,
+    pendingAmount:180, pendingSales:3, first:dates[0]+"T12:00:00Z",
+    last:new Date().toISOString(), chart:{dates, values:vals, counts:vals.map(x=>Math.max(1,Math.round(x/50)))}};
 }
 function mockDash(){
   const names=["Dark Red Cross Beanie","Black Gothic Messy Edgelord Emo Boy Hair Vkei",
@@ -574,10 +675,12 @@ function mockDash(){
     ["Hat","Head Accessories"],["Hat","Head Accessories"],["Hat","Head Accessories"]];
   const days=95, dates=[]; const base=new Date();
   for(let i=days-1;i>=0;i--){const d=new Date(base);d.setDate(d.getDate()-i);dates.push(d.toISOString().slice(0,10));}
-  const totals=new Array(days).fill(0);
-  const series=[{name:"Total",values:totals,isTotal:true}];
+  const totals=new Array(days).fill(0), totalsC=new Array(days).fill(0);
+  const series=[{name:"Total",values:totals,counts:totalsC,isTotal:true}];
   names.slice(0,5).forEach((n,si)=>{const v=dates.map((_,k)=>Math.max(0,Math.round(60*Math.sin((k+si*3)/3)+40+Math.random()*30)));
-    v.forEach((x,k)=>totals[k]+=x); series.push({name:n,values:v,isTotal:false});});
+    const c=v.map(x=>Math.max(0,Math.round(x/50)));
+    v.forEach((x,k)=>totals[k]+=x); c.forEach((x,k)=>totalsC[k]+=x);
+    series.push({name:n,values:v,counts:c,isTotal:false});});
   const top=names.map((n,i)=>({name:n,assetId:1000+i,type:types[i][0],category:types[i][1],
     created:"2026-10-31T12:00:00Z",sales:Math.round(50-i*6),revenue:Math.round(2800-i*380),
     dSales:[129,83,166,-12,40,33][i],dRevenue:[31,-26,153,-18,61,14][i],thumb:null}));

@@ -197,6 +197,23 @@ td.num{text-align:right}
   align-items:center; justify-content:center; z-index:50; backdrop-filter:blur(2px)}
 .modal{background:var(--surface); border:1px solid var(--hair); border-radius:var(--radius);
   padding:24px; width:min(520px,92vw); box-shadow:var(--shadow)}
+.modal.modal-wide{width:min(680px,94vw)}
+
+/* ---- detalhe do item ---- */
+.clickable{cursor:pointer}
+.dt-head{display:flex; align-items:center; gap:14px}
+.dt-thumb{width:64px; height:64px; border-radius:13px; background:var(--elev);
+  background-size:cover; background-position:center; flex:none}
+.dt-head-info{flex:1; min-width:0}
+.dt-head-info h3{margin:0}
+.dt-head-info .muted{font-size:12px; margin-top:3px}
+.dt-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:16px 0}
+.dt-stat{background:var(--elev); border:1px solid var(--border); border-radius:10px; padding:10px 12px}
+.dt-cap{color:var(--dim); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.3px}
+.dt-val{font-size:16px; font-weight:800; margin-top:3px; display:flex; align-items:center; gap:4px}
+.dt-val svg{width:14px; height:14px}
+.dt-chart-head{display:flex; justify-content:flex-end; margin-bottom:8px}
+.dt-chart-wrap{position:relative; height:200px; margin-top:4px}
 .modal textarea,.modal input[type=text],.modal input[type=number]{
   width:100%; background:var(--bg); border:1px solid var(--hair); border-radius:10px;
   color:var(--txt); padding:11px 12px; font-size:13px; font-family:inherit; margin-top:6px;

@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -558,27 +558,48 @@ def _chart_data(records, days=None):
         days = max(30, min(days, 1500))   # cobre todo o histórico (cap ~4 anos)
     dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
     idx = {d: k for k, d in enumerate(dates)}
-    totals = [0] * days
-    per_item = {}
+    totals_r = [0] * days          # receita (Robux) por dia
+    totals_c = [0] * days          # nº de vendas por dia
+    per_item = {}                  # nome -> {"rev": [...], "cnt": [...]}
     for r in records:
-        d = r["created"].astimezone().date()
-        k = idx.get(d)
+        k = idx.get(r["created"].astimezone().date())
         if k is None:
             continue
-        totals[k] += r["amount"]
-        per_item.setdefault(r["item"], [0] * days)
-        per_item[r["item"]][k] += r["amount"]
-    ranked = sorted(per_item.items(), key=lambda kv: sum(kv[1]), reverse=True)
-    series = [{"name": "Total", "values": totals, "isTotal": True}]
-    for name, vals in ranked[:5]:
-        series.append({"name": name, "values": vals, "isTotal": False})
+        totals_r[k] += r["amount"]
+        totals_c[k] += 1
+        it = per_item.setdefault(r["item"], {"rev": [0] * days, "cnt": [0] * days})
+        it["rev"][k] += r["amount"]
+        it["cnt"][k] += 1
+    ranked = sorted(per_item.items(), key=lambda kv: sum(kv[1]["rev"]), reverse=True)
+    series = [{"name": "Total", "values": totals_r, "counts": totals_c, "isTotal": True}]
+    for name, d in ranked[:5]:
+        series.append({"name": name, "values": d["rev"], "counts": d["cnt"], "isTotal": False})
     if len(ranked) > 5:
-        other = [0] * days
-        for _, vals in ranked[5:]:
+        other_r = [0] * days
+        other_c = [0] * days
+        for _, d in ranked[5:]:
             for k in range(days):
-                other[k] += vals[k]
-        series.append({"name": "Outros", "values": other, "isTotal": False})
+                other_r[k] += d["rev"][k]
+                other_c[k] += d["cnt"][k]
+        series.append({"name": "Outros", "values": other_r, "counts": other_c, "isTotal": False})
     return {"dates": [d.isoformat() for d in dates], "series": series}
+
+
+def _chart_single(rows):
+    """Série diária de receita de um único item (do 1º registro até hoje)."""
+    today = datetime.now().astimezone().date()
+    earliest = min(r["created"].astimezone().date() for r in rows)
+    days = max(7, min((today - earliest).days + 1, 1500))
+    dates = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
+    idx = {d: k for k, d in enumerate(dates)}
+    vals = [0] * days
+    cnts = [0] * days
+    for r in rows:
+        k = idx.get(r["created"].astimezone().date())
+        if k is not None:
+            vals[k] += r["amount"]
+            cnts[k] += 1
+    return {"dates": [d.isoformat() for d in dates], "values": vals, "counts": cnts}
 
 
 # ============================= montagem da UI ================================
@@ -743,6 +764,39 @@ def export_csv_text():
                     r["item"], r["buyer"], r["amount"],
                     "sim" if r["pending"] else "nao"])
     return buf.getvalue()
+
+
+def item_detail(item_id):
+    """Detalhe de um item (do histórico em cache): totais, datas e série diária."""
+    try:
+        item_id = int(item_id)
+    except (ValueError, TypeError):
+        return {"error": "bad_id"}
+    rows = [r for r in (_state.get("records") or []) if r.get("item_id") == item_id]
+    if not rows:
+        return {"error": "not_found"}
+    sales = len(rows)
+    revenue = sum(r["amount"] for r in rows)
+    det = (_state.get("details") or {}).get(str(item_id), {})
+    thumbs = _state.get("thumbs") or {}
+    first = min(r["created"] for r in rows)
+    last = max(r["created"] for r in rows)
+    return {
+        "assetId": item_id,
+        "name": rows[0]["item"],
+        "type": det.get("type") or "",
+        "category": det.get("category") or "",
+        "created": det.get("created") or "",
+        "thumb": thumbs.get(item_id),
+        "sales": sales,
+        "revenue": revenue,
+        "avg": round(revenue / sales) if sales else 0,
+        "pendingAmount": sum(r["amount"] for r in rows if r["pending"]),
+        "pendingSales": sum(1 for r in rows if r["pending"]),
+        "first": first.isoformat(),
+        "last": last.isoformat(),
+        "chart": _chart_single(rows),
+    }
 
 
 # ================================ conexão ====================================

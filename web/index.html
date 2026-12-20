@@ -58,10 +58,14 @@
   <section class="card chart-card">
     <div class="card-head">
       <div>
-        <h2 data-i18n="chart_title">Receita por dia</h2>
+        <h2 id="chartTitle" data-i18n="chart_title">Receita por dia</h2>
         <p class="muted" data-i18n="chart_hint">passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item</p>
       </div>
       <div class="chart-controls">
+        <div id="metricSeg" class="segmented small">
+          <button class="active" data-metric="robux" data-i18n="m_robux">Robux</button>
+          <button data-metric="sales" data-i18n="m_sales">Vendas</button>
+        </div>
         <div id="granSeg" class="segmented small">
           <button class="active" data-gran="day" data-i18n="g_day">Dia</button>
           <button data-gran="week" data-i18n="g_week">Semana</button>
@@ -168,6 +172,32 @@
         <button id="settingsCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
         <button id="settingsSave" class="btn-accent" data-i18n="save">Salvar</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: detalhe do item -->
+<div id="detailModal" class="modal-backdrop hidden">
+  <div class="modal modal-wide">
+    <div class="dt-head">
+      <div id="dtThumb" class="dt-thumb ph"></div>
+      <div class="dt-head-info">
+        <h3 id="dtName">—</h3>
+        <div id="dtMeta" class="muted"></div>
+      </div>
+      <button id="dtClose" class="icon-btn" title="Fechar">✕</button>
+    </div>
+    <div id="dtStats" class="dt-stats"></div>
+    <div class="dt-chart-head">
+      <div id="dtMetricSeg" class="segmented small">
+        <button class="active" data-dmetric="robux" data-i18n="m_robux">Robux</button>
+        <button data-dmetric="sales" data-i18n="m_sales">Vendas</button>
+      </div>
+    </div>
+    <div class="dt-chart-wrap"><canvas id="detailChart"></canvas></div>
+    <div class="modal-actions spread">
+      <button id="dtRoblox" class="ghost-btn" data-i18n="d_roblox">Ver no Roblox</button>
+      <button id="dtCloseBtn" class="btn-accent" data-i18n="d_close">Fechar</button>
     </div>
   </div>
 </div>

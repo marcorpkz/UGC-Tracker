@@ -38,6 +38,12 @@ class Api:
         except Exception as e:  # nunca deixa a UI travada sem resposta
             return {"error": "unexpected", "detail": str(e)}
 
+    def item_detail(self, item_id):
+        try:
+            return core.item_detail(item_id)
+        except Exception as e:
+            return {"error": "unexpected", "detail": str(e)}
+
     def get_settings(self):
         return core.safe_config()
 
