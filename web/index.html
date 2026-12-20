@@ -33,10 +33,20 @@
 <main id="page" class="page">
 
   <div class="controls">
-    <div id="periodSeg" class="segmented">
-      <button data-period="today" data-i18n="p_today">Hoje</button>
-      <button data-period="7d" data-i18n="p_7d">7 dias</button>
-      <button class="active" data-period="30d" data-i18n="p_30d">30 dias</button>
+    <div class="controls-left">
+      <div id="periodSeg" class="segmented">
+        <button data-period="today" data-i18n="p_today">Hoje</button>
+        <button data-period="7d" data-i18n="p_7d">7 dias</button>
+        <button class="active" data-period="30d" data-i18n="p_30d">30 dias</button>
+        <button data-period="all" data-i18n="range_all">Tudo</button>
+        <button data-period="custom" data-i18n="p_custom">Personalizado</button>
+      </div>
+      <div id="dateRange" class="date-range hidden">
+        <input type="date" id="dateStart">
+        <span class="dr-sep" data-i18n="date_to">até</span>
+        <input type="date" id="dateEnd">
+        <button id="dateApply" class="ghost-btn" data-i18n="date_apply">Aplicar</button>
+      </div>
     </div>
     <span id="statusText" class="status"></span>
   </div>

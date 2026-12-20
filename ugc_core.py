@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -471,14 +471,37 @@ def history_count(okey):
 
 # ================================= agregação =================================
 
-def window_bounds(period):
+def _parse_day(text, end_of_day):
+    """Converte 'YYYY-MM-DD' num datetime local (início ou fim do dia)."""
+    try:
+        d = datetime.strptime(str(text), "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+    tz = datetime.now().astimezone().tzinfo
+    if end_of_day:
+        return datetime(d.year, d.month, d.day, 23, 59, 59, 999999, tzinfo=tz)
+    return datetime(d.year, d.month, d.day, 0, 0, 0, 0, tzinfo=tz)
+
+
+def window_bounds(period, start=None, end=None):
+    """Retorna (início do período anterior, início, fim). Com start/end
+    ('YYYY-MM-DD') usa o intervalo escolhido; senão, o preset (today/7d/30d)."""
     now = datetime.now().astimezone()
+    if start and end:
+        s = _parse_day(start, False)
+        e = _parse_day(end, True)
+        if s and e:
+            if e < s:
+                s, e = e, s
+            return s - (e - s), s, e
+    if period == "all":
+        s = datetime(2000, 1, 1, tzinfo=now.tzinfo)   # antes de qualquer venda
+        return s - (now - s), s, now
     if period == "today":
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        s = now.replace(hour=0, minute=0, second=0, microsecond=0)
     else:
-        start = now - timedelta(days=PERIOD_DAYS.get(period, 30))
-    prev_start = start - (now - start)
-    return prev_start, start, now
+        s = now - timedelta(days=PERIOD_DAYS.get(period, 30))
+    return s - (now - s), s, now
 
 
 def delta_pct(cur, prev):
@@ -487,14 +510,18 @@ def delta_pct(cur, prev):
     return (cur - prev) / prev * 100.0
 
 
-def summarize(records, period):
-    prev_start, start, now = window_bounds(period)
+def summarize(records, period, start=None, end=None):
+    prev_start, win_start, win_end = window_bounds(period, start, end)
+    # só há "período anterior" válido se tivermos histórico cobrindo-o inteiro;
+    # senão o delta compara com dados incompletos e estoura (ex.: 17570%).
+    earliest = min((r["created"].astimezone() for r in records), default=None)
+    prev_ok = earliest is not None and prev_start >= earliest
     cur = {"sales": 0, "revenue": 0, "pending": 0, "items": set()}
     prev = {"sales": 0, "revenue": 0}
     per_item, per_item_prev = {}, {}
     for r in records:
         local = r["created"].astimezone()
-        if local >= start:
+        if win_start <= local <= win_end:
             cur["sales"] += 1
             cur["revenue"] += r["amount"]
             cur["items"].add(r["item"])
@@ -503,7 +530,7 @@ def summarize(records, period):
             it = per_item.setdefault(r["item"], {"sales": 0, "revenue": 0})
             it["sales"] += 1
             it["revenue"] += r["amount"]
-        elif prev_start <= local < start:
+        elif prev_start <= local < win_start:
             prev["sales"] += 1
             prev["revenue"] += r["amount"]
             pit = per_item_prev.setdefault(r["item"], {"sales": 0, "revenue": 0})
@@ -512,8 +539,9 @@ def summarize(records, period):
     cur["items"] = len(cur["items"])
     for name, v in per_item.items():
         old = per_item_prev.get(name, {"sales": 0, "revenue": 0})
-        v["d_sales"] = delta_pct(v["sales"], old["sales"])
-        v["d_revenue"] = delta_pct(v["revenue"], old["revenue"])
+        v["d_sales"] = delta_pct(v["sales"], old["sales"]) if prev_ok else None
+        v["d_revenue"] = delta_pct(v["revenue"], old["revenue"]) if prev_ok else None
+    prev["valid"] = prev_ok
     top = sorted(per_item.items(),
                  key=lambda kv: (kv[1]["revenue"], kv[1]["sales"]), reverse=True)
     return cur, prev, top
@@ -617,10 +645,12 @@ def refresh_data():
     return None
 
 
-def build_dashboard(period, alert=False, refetch=True):
+def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
     """Monta o painel. refetch=False reaproveita o cache (troca de período é
-    instantânea); só re-busca na API no refresh manual/automático."""
-    if period not in PERIOD_DAYS:
+    instantânea); só re-busca na API no refresh manual/automático. start/end
+    ('YYYY-MM-DD') ativam um intervalo de datas customizado."""
+    custom = bool(start and end)
+    if not custom and period not in PERIOD_DAYS and period != "all":
         period = "30d"
     if not _cookie:
         return {"error": "not_connected"}
@@ -646,7 +676,7 @@ def build_dashboard(period, alert=False, refetch=True):
     thumbs = _state.get("thumbs", {})
     details = _state.get("details", {})
 
-    cur, prev, top = summarize(records, period)
+    cur, prev, top = summarize(records, period, start, end)
     feed = sorted(records, key=lambda x: x["created"], reverse=True)[:FEED_VIEW]
 
     top_items = [_item_payload(n, v, name2id, thumbs, details)
@@ -671,13 +701,14 @@ def build_dashboard(period, alert=False, refetch=True):
     return {
         "connected": True,
         "user": _state.get("user"),
-        "period": period,
+        "period": "custom" if custom else period,
+        "range": {"start": start, "end": end} if custom else None,
         "updatedAt": datetime.now().isoformat(),
         "kpis": {
             "balance": balance, "pending": pending,
             "revenue": cur["revenue"], "sales": cur["sales"], "items": cur["items"],
-            "dRevenue": delta_pct(cur["revenue"], prev["revenue"]),
-            "dSales": delta_pct(cur["sales"], prev["sales"]),
+            "dRevenue": delta_pct(cur["revenue"], prev["revenue"]) if prev.get("valid") else None,
+            "dSales": delta_pct(cur["sales"], prev["sales"]) if prev.get("valid") else None,
         },
         "highlights": highlights,
         "top": top_items,

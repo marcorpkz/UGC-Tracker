@@ -32,9 +32,9 @@ class Api:
     def disconnect(self):
         return core.disconnect()
 
-    def dashboard(self, period, alert=False, refetch=True):
+    def dashboard(self, period, alert=False, refetch=True, start=None, end=None):
         try:
-            return core.build_dashboard(period, alert, refetch)
+            return core.build_dashboard(period, alert, refetch, start, end)
         except Exception as e:  # nunca deixa a UI travada sem resposta
             return {"error": "unexpected", "detail": str(e)}
 

@@ -13,6 +13,7 @@ function api(method, ...args){
 const STR = {
   pt:{tagline:"Acompanhe as vendas dos seus itens em tempo real",not_connected:"Conectar conta",
     refresh:"Atualizar",update:"Atualizar app",p_today:"Hoje",p_7d:"7 dias",p_30d:"30 dias",
+    p_custom:"Personalizado",date_to:"até",date_apply:"Aplicar",
     chart_title:"Receita por dia",chart_hint:"passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item",
     range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
@@ -33,6 +34,7 @@ const STR = {
     err_network:"Sem conexão",err_nogroup:"Defina o ID do grupo nas configurações"},
   en:{tagline:"Track your item sales in real time",not_connected:"Connect account",
     refresh:"Refresh",update:"Update app",p_today:"Today",p_7d:"7 days",p_30d:"30 days",
+    p_custom:"Custom",date_to:"to",date_apply:"Apply",
     chart_title:"Revenue per day",chart_hint:"hover the points for details · double-click a legend to isolate the item",
     range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
@@ -62,11 +64,15 @@ const nf = () => new Intl.NumberFormat(LANG==="pt"?"pt-BR":"en-US");
 const fmt = n => nf().format(Math.round(n||0));
 const RBX = `<svg class="rbx" viewBox="0 0 24 24"><use href="#robux"></use></svg>`;
 
+function fmtPct(p){
+  p = Math.round(Math.abs(p));
+  return p >= 1000 ? "999+" : String(p);   // sem separador de milhar; teto p/ não confundir
+}
 function deltaChip(pct){
   if(pct==null) return "";
   const up = pct>=0;
   const arrow = up?"▲":"▼";
-  return `<span class="delta ${up?"up":"down"}">${arrow}${fmt(Math.abs(pct))}%</span>`;
+  return `<span class="delta ${up?"up":"down"}">${arrow}${fmtPct(pct)}%</span>`;
 }
 function fmtDate(iso){
   if(!iso) return "—";
@@ -89,6 +95,7 @@ function relTime(iso){
 /* ============================== estado ==================================== */
 let cfg = null;
 let period = "30d";
+let customStart = null, customEnd = null;   // intervalo de datas (YYYY-MM-DD)
 let chartRange = 14;
 let chartGran = "day";    // day | week | month
 let chartFull = null;     // {dates, series} (diário, janela inteira)
@@ -339,7 +346,9 @@ function applyDashboard(d){
 async function loadDashboard(alert=false, refetch=true){
   if(!cfg || !cfg.connected){ showDisconnected(); return; }
   if(!alert) setStatus(t("loading"));
-  const d=await api("dashboard", period, alert, refetch);
+  const custom = period==="custom";
+  const d=await api("dashboard", custom?"custom":period, alert, refetch,
+                    custom?customStart:null, custom?customEnd:null);
   if(d.error){
     setStatus(t("err_"+({cookie:"cookie",group:"group",network:"network",
       no_group:"nogroup"}[d.error]||"network")));
@@ -420,7 +429,7 @@ async function doConnect(){
   if(res.error){ err.textContent=t("err_"+(res.error==="cookie"?"cookie":"network"));
     err.classList.remove("hidden"); return; }
   closeModal("#connectModal");
-  cfg=await api("boot"); applyLang(cfg.language); period="30d"; setActivePeriod();
+  cfg=await api("boot"); applyLang(cfg.language); period="30d"; setActivePeriod(); syncDateRange();
   loadDashboard(); scheduleAuto();
 }
 
@@ -451,6 +460,22 @@ function setSeg(sel, attr, val){
 }
 function setActivePeriod(){ setSeg("#periodSeg","period",period); }
 
+function localISO(d){
+  const z=new Date(d.getTime()-d.getTimezoneOffset()*60000);
+  return z.toISOString().slice(0,10);
+}
+function syncDateRange(){
+  const show = period==="custom";
+  $("#dateRange").classList.toggle("hidden", !show);
+  if(show){
+    if(!customStart || !customEnd){
+      const end=new Date(), start=new Date(); start.setDate(end.getDate()-29);
+      customEnd=localISO(end); customStart=localISO(start);
+    }
+    $("#dateStart").value=customStart; $("#dateEnd").value=customEnd;
+  }
+}
+
 function applyLang(l){ LANG=(l==="en")?"en":"pt"; applyI18n();
   if(lastData){ renderKpis(lastData.kpis); renderHighlights(lastData.highlights);
     renderTable(lastData.top); renderFeed(lastData.feed);
@@ -460,8 +485,15 @@ function applyLang(l){ LANG=(l==="en")?"en":"pt"; applyI18n();
 function wire(){
   $("#periodSeg").addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b)return;
-    period=b.dataset.period; setActivePeriod(); loadDashboard(false, false);  // usa cache: instantâneo
+    period=b.dataset.period; setActivePeriod(); syncDateRange();
+    loadDashboard(false, false);  // usa cache: instantâneo
   });
+  $("#dateApply").onclick=()=>{
+    const s=$("#dateStart").value, e=$("#dateEnd").value;
+    if(!s || !e) return;
+    customStart=s; customEnd=e; period="custom"; setActivePeriod(); syncDateRange();
+    loadDashboard(false, false);
+  };
   $("#rangeSeg").addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b)return;
     chartRange=parseInt(b.dataset.range);
@@ -507,7 +539,7 @@ async function start(){
   cfg = await api("boot");
   applyLang(cfg.language);
   $("#verLabel").textContent = cfg.version || "";
-  setActivePeriod();
+  setActivePeriod(); syncDateRange();
   if(cfg.connected) loadDashboard(); else showDisconnected();
   scheduleAuto();
   checkUpdate();
