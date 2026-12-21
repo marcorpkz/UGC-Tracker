@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -1389,10 +1389,32 @@ def download_update(url, size):
         os.remove(new)
         raise IOError("download incompleto")
     bat = os.path.join(folder, "update_apply.bat")
+    # Troca o exe de forma robusta p/ evitar o erro "Failed to load Python DLL":
+    #  1) tenta mover em loop ate o exe antigo soltar (em vez de 2s fixos);
+    #  2) espera ~3s depois do move p/ o antivirus terminar o scan pos-escrita
+    #     do arquivo recem-gravado antes de relancar (o scan travava a leitura
+    #     do python3XX.dll durante a extracao do onefile -> DLL error).
+    lines = [
+        "@echo off",
+        f'cd /d "{folder}"',
+        "ping 127.0.0.1 -n 3 >nul",            # deixa o app fechar
+        'set "tries=0"',
+        ":retry",
+        f'move /y "{new}" "{cur}" >nul 2>&1',
+        "if not errorlevel 1 goto moved",
+        "set /a tries+=1",
+        "if %tries% geq 40 goto giveup",       # ~40s no maximo
+        "ping 127.0.0.1 -n 2 >nul",            # exe ainda travado: espera e tenta de novo
+        "goto retry",
+        ":giveup",
+        f'del "{new}" >nul 2>&1',
+        'del "%~f0"',
+        "exit /b",
+        ":moved",
+        "ping 127.0.0.1 -n 4 >nul",            # deixa o antivirus liberar o arquivo novo
+        f'start "" "{cur}"',
+        'del "%~f0"',
+    ]
     with open(bat, "w", encoding="ascii", errors="ignore") as f:
-        f.write("@echo off\r\n")
-        f.write("ping 127.0.0.1 -n 3 >nul\r\n")
-        f.write(f'move /y "{new}" "{cur}" >nul\r\n')
-        f.write(f'start "" "{cur}"\r\n')
-        f.write('del "%~f0"\r\n')
+        f.write("\r\n".join(lines) + "\r\n")
     subprocess.Popen(["cmd", "/c", bat], creationflags=DETACHED)
