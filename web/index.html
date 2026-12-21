@@ -30,6 +30,7 @@
     </div>
     <button id="refreshBtn" class="btn-accent"><span class="ico">⟳</span><span data-i18n="refresh">Atualizar</span></button>
     <button id="updateBtn" class="btn-accent hidden"><span class="ico">⭳</span><span data-i18n="update">Atualizar app</span></button>
+    <button id="calendarBtn" class="icon-btn" data-i18n-title="cal_title" title="Calendário de ganhos">📅</button>
     <button id="settingsBtn" class="icon-btn" title="Configurações">⚙</button>
   </div>
 </header>
@@ -154,6 +155,26 @@
         <button id="srcAdd" class="btn-accent" data-i18n="add_btn">Adicionar</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- MODAL: calendário de ganhos -->
+<div id="calendarModal" class="modal-backdrop hidden">
+  <div class="modal modal-wide modal-cal">
+    <div class="cal-top">
+      <h3 data-i18n="cal_title">Calendário de ganhos</h3>
+      <div class="cal-nav">
+        <button id="calPrev" class="icon-btn" title="◀">‹</button>
+        <span id="calMonth" class="cal-month"></span>
+        <button id="calNext" class="icon-btn" title="▶">›</button>
+      </div>
+      <button id="calClose" class="icon-btn" title="Fechar">✕</button>
+    </div>
+    <div id="calSummary" class="cal-summary"></div>
+    <div id="calWeek" class="cal-week"></div>
+    <div id="calGrid" class="cal-grid"></div>
+    <div id="calDay" class="cal-day hidden"></div>
+    <div id="calFoot" class="cal-foot"></div>
   </div>
 </div>
 

@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.11.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -1504,6 +1504,97 @@ def compare_sources(period="30d", start=None, end=None):
             "avg": round(cur["revenue"] / cur["sales"]) if cur["sales"] else 0,
         })
     return {"ok": True, "period": period, "sources": out}
+
+
+def calendar_month(year, month):
+    """Ganhos por dia do mês (visão ativa), pro calendário tipo PnL. Usa os
+    registros já carregados em _state (sem rede). Dias sem venda ficam vazios."""
+    from calendar import monthrange
+    from datetime import date, timedelta
+    now = datetime.now()
+    try:
+        year, month = int(year), int(month)
+    except (TypeError, ValueError):
+        year, month = now.year, now.month
+    if not (1 <= month <= 12):
+        year, month = now.year, now.month
+    records = _state.get("records") or []
+    days, day_set = {}, set()
+    first = last = None
+    for r in records:
+        local = r["created"].astimezone()
+        dd = local.date()
+        day_set.add(dd)
+        if first is None or dd < first:
+            first = dd
+        if last is None or dd > last:
+            last = dd
+        if local.year == year and local.month == month:
+            a = days.setdefault(local.day, {"revenue": 0, "sales": 0})
+            a["revenue"] += r["amount"]
+            a["sales"] += 1
+    ndays = monthrange(year, month)[1]
+    best = max(days.items(), key=lambda kv: kv[1]["revenue"], default=None)
+    best_streak = run = 0                      # maior sequência de dias com venda no mês
+    for d in range(1, ndays + 1):
+        if d in days:
+            run += 1
+            best_streak = max(best_streak, run)
+        else:
+            run = 0
+    today = date.today()                       # streak atual: dias seguidos com venda até hoje
+    cur_end = today if today in day_set else today - timedelta(days=1)
+    cur_streak, d = 0, cur_end
+    while d in day_set:
+        cur_streak += 1
+        d -= timedelta(days=1)
+    ym = lambda dt: f"{dt.year:04d}-{dt.month:02d}"
+    return {
+        "ok": True, "year": year, "month": month,
+        "days": {str(k): v for k, v in days.items()},
+        "firstWeekday": date(year, month, 1).weekday(),   # 0=segunda ... 6=domingo
+        "daysInMonth": ndays,
+        "totalRevenue": sum(v["revenue"] for v in days.values()),
+        "totalSales": sum(v["sales"] for v in days.values()),
+        "daysWithSales": len(days),
+        "bestDay": {"day": best[0], "revenue": best[1]["revenue"]} if best else None,
+        "currentStreak": cur_streak, "bestStreak": best_streak,
+        "minMonth": ym(first) if first else ym(today),
+        "maxMonth": ym(today),
+        "today": {"year": today.year, "month": today.month, "day": today.day},
+        "source": _active,
+    }
+
+
+def calendar_day(year, month, day):
+    """Detalhe de um dia do calendário: total, nº de vendas e itens vendidos
+    (nome, qtd, receita, thumb) — da visão ativa, do histórico já em _state."""
+    try:
+        year, month, day = int(year), int(month), int(day)
+    except (TypeError, ValueError):
+        return {"ok": False}
+    records = _state.get("records") or []
+    thumbs = _state.get("thumbs", {})
+    sel = [r for r in records
+           if (lambda d: d.year == year and d.month == month and d.day == day)
+           (r["created"].astimezone())]
+    per_item = {}
+    for r in sel:
+        it = per_item.setdefault(r["item"],
+                                 {"sales": 0, "revenue": 0, "item_id": r["item_id"]})
+        it["sales"] += 1
+        it["revenue"] += r["amount"]
+    items = sorted(
+        ({"name": n, "assetId": v["item_id"], "sales": v["sales"],
+          "revenue": v["revenue"],
+          "thumb": thumbs.get(v["item_id"]) if v["item_id"] else None}
+         for n, v in per_item.items()),
+        key=lambda x: x["revenue"], reverse=True)
+    return {
+        "ok": True, "year": year, "month": month, "day": day,
+        "revenue": sum(r["amount"] for r in sel), "sales": len(sel),
+        "itemCount": len(per_item), "items": items,
+    }
 
 
 def set_active(key):

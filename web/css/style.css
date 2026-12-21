@@ -398,6 +398,76 @@ td.num{text-align:right}
 .cmp-table .rbx{width:13px; height:13px; margin-right:3px; vertical-align:-2px}
 .cmp-lead{color:var(--accent); font-weight:800}
 
+/* ---- calendário de ganhos ---- */
+.modal-cal{max-width:720px; width:94vw}
+.cal-top{display:flex; align-items:center; gap:12px}
+.cal-top h3{margin:0; flex:none}
+.cal-nav{display:flex; align-items:center; gap:8px; margin:0 auto}
+.cal-nav .icon-btn{font-size:18px; line-height:1}
+.icon-btn:disabled{opacity:.3; cursor:default}
+.cal-month{min-width:150px; text-align:center; font-weight:700; font-size:15px}
+.cal-summary{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin:14px 0 12px}
+.cal-total{display:flex; align-items:center; gap:5px; font-size:26px; font-weight:800; color:var(--accent)}
+.cal-total .rbx{width:20px; height:20px}
+.cal-meta{display:flex; align-items:center; gap:8px; color:var(--txt2); font-size:12.5px; flex-wrap:wrap}
+.cal-meta .rbx{width:11px; height:11px; vertical-align:-1px; margin-right:1px}
+.cal-sep{color:var(--dim)}
+.cal-week{display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:6px}
+.cal-week span{text-align:center; color:var(--txt2); font-size:11px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.4px}
+.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:6px}
+.cal-cell{min-height:58px; border-radius:9px; border:1px solid var(--hair); padding:6px 7px;
+  display:flex; flex-direction:column; justify-content:space-between; overflow:hidden}
+.cal-cell.blank{border:none; background:transparent}
+.cal-cell.empty{background:var(--surface2); border-color:var(--hairline)}
+.cal-cell.has{background:rgba(47,200,150,.10); border-color:rgba(47,200,150,.34); cursor:pointer;
+  transition:transform .12s ease, border-color .12s ease}
+.cal-cell.has:hover{transform:translateY(-2px); border-color:var(--accent)}
+.cal-cell.sel{border-color:var(--accent); box-shadow:0 0 0 2px rgba(47,200,150,.35)}
+.cal-cell.best{position:relative; overflow:visible; border-color:var(--accent);
+  background:linear-gradient(160deg, rgba(47,200,150,.26), rgba(47,200,150,.12));
+  animation:calBestPulse 2.2s ease-in-out infinite}
+.cal-cell.best .cal-dnum{color:var(--accent)}
+.cal-cell.best .cal-dval{font-size:13.5px}
+.cal-crown{position:absolute; top:-9px; right:-7px; font-size:15px; line-height:1;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); animation:calCrown 2.2s ease-in-out infinite}
+@keyframes calBestPulse{
+  0%,100%{box-shadow:0 0 0 1px var(--accent) inset, 0 0 8px rgba(47,200,150,.22)}
+  50%{box-shadow:0 0 0 1px var(--accent) inset, 0 0 20px rgba(47,200,150,.6)}}
+@keyframes calCrown{0%,100%{transform:rotate(-8deg) scale(1)} 50%{transform:rotate(8deg) scale(1.15)}}
+@media (prefers-reduced-motion:reduce){
+  .cal-cell.best,.cal-crown{animation:none}}
+.cal-cell.today .cal-dnum{color:var(--accent)}
+.cal-dnum{font-size:11px; color:var(--txt2); font-weight:700}
+.cal-cell.has .cal-dnum{color:var(--txt)}
+.cal-dval{display:flex; align-items:center; gap:3px; font-size:12.5px; font-weight:800; color:var(--accent)}
+.cal-dval .rbx{width:11px; height:11px}
+.cal-foot{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px}
+.cal-streak{background:var(--elev); border:1px solid var(--hair); border-radius:999px;
+  padding:6px 12px; font-size:12.5px; color:var(--txt2)}
+.cal-streak b{color:var(--txt)}
+
+/* ---- detalhe do dia (clique) ---- */
+.cal-day{margin-top:12px; background:var(--elev); border:1px solid var(--hair);
+  border-radius:var(--radius-sm); padding:12px 14px; animation:calDayIn .18s ease}
+@keyframes calDayIn{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+.cday-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px}
+.cday-date{font-weight:700; font-size:14px; text-transform:capitalize}
+.cday-tot{display:flex; align-items:center; gap:4px; font-weight:800; font-size:17px; color:var(--accent)}
+.cday-tot .rbx{width:14px; height:14px}
+.cday-sub{color:var(--txt2); font-size:12px; margin:2px 0 10px}
+.cday-items{display:flex; flex-direction:column; gap:7px}
+.cday-item{display:flex; align-items:center; gap:10px}
+.cday-th{width:30px; height:30px; border-radius:7px; object-fit:cover; flex:none;
+  background:var(--elev-hi); border:1px solid var(--hair)}
+.cday-th.ph{background:var(--elev-hi)}
+.cday-name{flex:1; min-width:0; font-size:13px; font-weight:600;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.cday-val{flex:none; font-size:12.5px; color:var(--txt2); font-weight:700; display:flex;
+  align-items:center; gap:3px}
+.cday-val .rbx{width:11px; height:11px}
+.cday-empty{color:var(--dim); font-size:12.5px}
+
 /* ---- picks (adicionar fonte, passo 2) ---- */
 .src-picks{display:flex; flex-direction:column; gap:8px; margin:6px 0 2px}
 .pick{display:flex; align-items:center; gap:10px; background:var(--elev);

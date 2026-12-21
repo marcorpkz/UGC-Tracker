@@ -53,6 +53,12 @@ class Api:
     def compare_sources(self, period="30d", start=None, end=None):
         return core.compare_sources(period, start, end)
 
+    def calendar_month(self, year, month):
+        return core.calendar_month(year, month)
+
+    def calendar_day(self, year, month, day):
+        return core.calendar_day(year, month, day)
+
     def set_active(self, key):
         return core.set_active(key)
 

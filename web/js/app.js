@@ -38,6 +38,14 @@ const STR = {
     compare_sources:"Comparar fontes",compare_title:"Comparar fontes",
     compare_help:"Lado a lado, no período selecionado.",
     compare_need2:"Adicione 2+ fontes pra comparar.",
+    cal_title:"Calendário de ganhos",cal_sales:"vendas",cal_days:"dias com venda",
+    cal_best:"Melhor dia",cal_streak_cur:"Streak atual",cal_streak_best:"Melhor streak no mês",
+    cal_dword:"dias",
+    cal_months:["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto",
+      "Setembro","Outubro","Novembro","Dezembro"],
+    cal_wd:["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"],
+    cal_wdfull:["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"],
+    cal_items_word:"itens",cal_no_sales:"Sem vendas nesse dia",
     src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
@@ -84,6 +92,14 @@ const STR = {
     compare_sources:"Compare sources",compare_title:"Compare sources",
     compare_help:"Side by side, for the selected period.",
     compare_need2:"Add 2+ sources to compare.",
+    cal_title:"Earnings calendar",cal_sales:"sales",cal_days:"days with sales",
+    cal_best:"Best day",cal_streak_cur:"Current streak",cal_streak_best:"Best streak this month",
+    cal_dword:"days",
+    cal_months:["January","February","March","April","May","June","July","August",
+      "September","October","November","December"],
+    cal_wd:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
+    cal_wdfull:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
+    cal_items_word:"items",cal_no_sales:"No sales that day",
     src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",theme:"Theme",language:"Language",disconnect:"Disconnect",
@@ -525,6 +541,84 @@ function renderCompare(data){
     +`<thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
 
+/* =========================== calendário de ganhos ======================== */
+let calY=0, calM=0;
+async function openCalendar(){
+  if(!cfg || !cfg.connected) return;
+  const now=new Date(); calY=now.getFullYear(); calM=now.getMonth()+1;
+  openModal("#calendarModal");
+  loadCalendar();
+}
+async function loadCalendar(){
+  const grid=$("#calGrid"); if(grid) grid.innerHTML=`<div class="src-empty">${t("loading")}</div>`;
+  renderCalendar(await api("calendar_month", calY, calM));
+}
+function calShift(delta){
+  let m=calM-1+delta, y=calY+Math.floor((calM-1+delta)/12);
+  m=((m%12)+12)%12; calM=m+1; calY=y; loadCalendar();
+}
+function renderCalendar(d){
+  if(!d || d.error) return;
+  const months=STR[LANG].cal_months, wds=STR[LANG].cal_wd;
+  const ym=(y,m)=>`${String(y).padStart(4,"0")}-${String(m).padStart(2,"0")}`;
+  $("#calMonth").textContent=`${months[d.month-1]} ${d.year}`;
+  const cur=ym(d.year,d.month);
+  $("#calPrev").disabled = cur<=d.minMonth;
+  $("#calNext").disabled = cur>=d.maxMonth;
+  $("#calWeek").innerHTML=wds.map(w=>`<span>${w}</span>`).join("");
+  const best=d.bestDay;
+  $("#calSummary").innerHTML=
+    `<div class="cal-total">${RBX}<span>${fmt(d.totalRevenue)}</span></div>`
+    +`<div class="cal-meta">`
+    +`<span>${fmt(d.totalSales)} ${t("cal_sales")}</span>`
+    +`<span class="cal-sep">·</span><span>${d.daysWithSales} ${t("cal_days")}</span>`
+    +(best?`<span class="cal-sep">·</span><span>${t("cal_best")}: ${String(best.day).padStart(2,"0")}/`
+      +`${String(d.month).padStart(2,"0")} · ${RBX}${fmt(best.revenue)}</span>`:"")
+    +`</div>`;
+  const cells=[];
+  for(let i=0;i<d.firstWeekday;i++) cells.push(`<div class="cal-cell blank"></div>`);
+  const curMonth=d.today.year===d.year && d.today.month===d.month;
+  for(let day=1;day<=d.daysInMonth;day++){
+    const info=d.days[String(day)];
+    const isBest=best && best.day===day;
+    const isToday=curMonth && d.today.day===day;
+    const cls="cal-cell"+(info?" has":" empty")+(isBest?" best":"")+(isToday?" today":"");
+    cells.push(`<div class="${cls}" data-day="${day}">`
+      +(isBest?`<span class="cal-crown">👑</span>`:"")
+      +`<span class="cal-dnum">${day}</span>`
+      +(info?`<span class="cal-dval">${RBX}${fmt(info.revenue)}</span>`:"")+`</div>`);
+  }
+  $("#calGrid").innerHTML=cells.join("");
+  $("#calDay").classList.add("hidden");       // fecha o detalhe ao trocar de mês
+  $("#calFoot").innerHTML=
+    `<span class="cal-streak">🔥 ${t("cal_streak_cur")}: <b>${d.currentStreak} ${t("cal_dword")}</b></span>`
+    +`<span class="cal-streak">🏆 ${t("cal_streak_best")}: <b>${d.bestStreak} ${t("cal_dword")}</b></span>`;
+}
+async function openCalDay(day){
+  const grid=$("#calGrid");
+  grid.querySelectorAll(".cal-cell.sel").forEach(c=>c.classList.remove("sel"));
+  const cell=grid.querySelector(`.cal-cell[data-day="${day}"]`);
+  if(cell) cell.classList.add("sel");
+  renderCalDay(await api("calendar_day", calY, calM, day));
+}
+function renderCalDay(d){
+  const box=$("#calDay"); if(!box || !d || d.error) return;
+  const esc=s=>String(s||"").replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const wd=STR[LANG].cal_wdfull[new Date(d.year,d.month-1,d.day).getDay()];
+  const dd=`${String(d.day).padStart(2,"0")}/${String(d.month).padStart(2,"0")}`;
+  const items=(d.items||[]).slice(0,6).map(it=>
+    `<div class="cday-item">`+thumbHtml(it.thumb,"cday-th")
+    +`<span class="cday-name">${esc(it.name)}</span>`
+    +`<span class="cday-val">${it.sales}× · ${RBX}${fmt(it.revenue)}</span></div>`).join("");
+  box.innerHTML=
+    `<div class="cday-head"><span class="cday-date">${wd}, ${dd}</span>`
+    +`<span class="cday-tot">${RBX}${fmt(d.revenue)}</span></div>`
+    +`<div class="cday-sub">${fmt(d.sales)} ${t("cal_sales")} · ${d.itemCount} ${t("cal_items_word")}</div>`
+    +(items?`<div class="cday-items">${items}</div>`
+      :`<div class="cday-empty">${t("cal_no_sales")}</div>`);
+  box.classList.remove("hidden");
+}
+
 async function loadDashboard(alert=false, refetch=true){
   if(!cfg || !cfg.connected){ showDisconnected(); return; }
   if(!alert) setStatus(t("loading"));
@@ -947,6 +1041,13 @@ function wire(){
     $("#srcStep1").classList.remove("hidden"); $("#srcErr2").classList.add("hidden"); };
   $("#srcAdd").onclick=srcAdd;
   $("#compareClose").onclick=()=>closeModal("#compareModal");
+  $("#calendarBtn").onclick=openCalendar;
+  $("#calClose").onclick=()=>closeModal("#calendarModal");
+  $("#calPrev").onclick=()=>calShift(-1);
+  $("#calNext").onclick=()=>calShift(1);
+  $("#calGrid").addEventListener("click",(e)=>{
+    const c=e.target.closest(".cal-cell.has"); if(c) openCalDay(+c.dataset.day);
+  });
   $("#sourceList").addEventListener("click",async(e)=>{
     const col=e.target.closest(".src-color");
     if(col){                                   // cicla a cor da fonte na paleta
@@ -1077,6 +1178,35 @@ function mock(method, args){
     return {ok:true,sources:MOCK_SOURCES};
   }
   if(method==="set_default_source") return {ok:true,default_source:args[0]||""};
+  if(method==="calendar_month"){
+    const y=args[0], m=args[1];
+    const ndays=new Date(y,m,0).getDate();
+    const first=(new Date(y,m-1,1).getDay()+6)%7;   // segunda=0
+    const days={}; let tot=0,sales=0,best=null;
+    for(let d=1;d<=ndays;d++){ if(Math.random()<0.8){
+      const rev=Math.round(200+Math.random()*2500), s=1+Math.round(Math.random()*12);
+      days[d]={revenue:rev,sales:s}; tot+=rev; sales+=s;
+      if(!best||rev>best.revenue) best={day:d,revenue:rev};
+    }}
+    let bs=0,run=0; for(let d=1;d<=ndays;d++){ if(days[d]){run++;bs=Math.max(bs,run);}else run=0; }
+    const td=new Date();
+    return {ok:true,year:y,month:m,days,firstWeekday:first,daysInMonth:ndays,
+      totalRevenue:tot,totalSales:sales,daysWithSales:Object.keys(days).length,
+      bestDay:best,currentStreak:5,bestStreak:bs,minMonth:"2026-09",
+      maxMonth:`${td.getFullYear()}-${String(td.getMonth()+1).padStart(2,"0")}`,
+      today:{year:td.getFullYear(),month:td.getMonth()+1,day:td.getDate()},source:"all"};
+  }
+  if(method==="calendar_day"){
+    const names=["Dark Red Cross Beanie","Black Cross Beanie","White Cross Beanie",
+      "Dark Purple Cross Beanie"];
+    const n=2+Math.round(Math.random()*2);
+    const items=[]; let rev=0,sales=0;
+    for(let i=0;i<n;i++){ const s=1+Math.round(Math.random()*8), r=Math.round(150+Math.random()*900);
+      items.push({name:names[i],assetId:1000+i,sales:s,revenue:r,thumb:null}); rev+=r; sales+=s; }
+    items.sort((a,b)=>b.revenue-a.revenue);
+    return {ok:true,year:args[0],month:args[1],day:args[2],
+      revenue:rev,sales:sales,itemCount:n,items};
+  }
   if(method==="compare_sources") return {ok:true,period:args[0],sources:[
     {key:MOCK_SOURCES[0].key,label:MOCK_SOURCES[0].label,color:MOCK_SOURCES[0].color,icon:null,
      revenue:7000,sales:102,items:5,avg:69,balance:1800,pending:1600},
