@@ -15,4 +15,6 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --exclude-module matplotlib ^
   --exclude-module customtkinter ^
   --exclude-module PIL ^
+  --hidden-import winrt.windows.ui.notifications ^
+  --hidden-import winrt.windows.data.xml.dom ^
   ugc_web.py

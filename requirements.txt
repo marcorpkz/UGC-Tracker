@@ -1,5 +1,8 @@
 pywebview
 requests
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.Data.Xml.Dom; sys_platform == "win32"
+winrt-Windows.UI.Notifications; sys_platform == "win32"
 
 # Apenas para gerar o instalador (tools/build_installer.py):
 customtkinter

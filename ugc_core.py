@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.6.1"
+APP_VERSION = "2.7.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -30,6 +30,11 @@ else:
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 DETAILS_FILE = os.path.join(BASE_DIR, "details_cache.json")
 HISTORY_FILE = os.path.join(BASE_DIR, "history.db")
+
+APP_ID = "45s.UGCTracker45s"
+_RES_DIR = sys._MEIPASS if getattr(sys, "frozen", False) else BASE_DIR  # noqa: SLF001
+ICON_PNG = os.path.join(_RES_DIR, "assets", "icon.png")
+SALE_SOUND = os.path.join(_RES_DIR, "assets", "notify.wav")
 
 AUTH_URL = "https://users.roblox.com/v1/users/authenticated"
 USER_TX_URL = "https://economy.roblox.com/v2/users/{id}/transactions"
@@ -721,6 +726,101 @@ def refresh_data():
     return None
 
 
+# ============================= notificação nativa ============================
+
+POWERSHELL_APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+_toast_app_id = POWERSHELL_APP_ID
+
+
+def register_notification_app():
+    """Registra um AppUserModelId (HKCU) para os toasts saírem com o nome e o
+    ícone do app, em vez de 'Windows PowerShell'. Chamada uma vez no init()."""
+    global _toast_app_id
+    if sys.platform != "win32":
+        return
+    try:
+        import winreg
+        import shutil
+        icon_path = ""
+        if os.path.exists(ICON_PNG):
+            local_dir = os.path.join(
+                os.environ.get("LOCALAPPDATA", BASE_DIR), "UGCTracker45s")
+            os.makedirs(local_dir, exist_ok=True)
+            icon_path = os.path.join(local_dir, "icon.png")
+            shutil.copyfile(ICON_PNG, icon_path)
+        with winreg.CreateKey(
+                winreg.HKEY_CURRENT_USER,
+                rf"Software\Classes\AppUserModelId\{APP_ID}") as key:
+            winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
+            if icon_path:
+                winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, icon_path)
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except Exception:
+            pass
+        _toast_app_id = APP_ID
+    except (OSError, ImportError):
+        _toast_app_id = POWERSHELL_APP_ID
+
+
+def play_sale_sound():
+    """Toca o som de nova venda (assets/notify.wav) de forma assíncrona."""
+    if sys.platform != "win32":
+        return
+    try:
+        import winsound
+        if os.path.exists(SALE_SOUND):
+            winsound.PlaySound(SALE_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        else:
+            winsound.MessageBeep()
+    except Exception:
+        pass
+
+
+def show_windows_notification(title, message):
+    """Toast nativo do Windows (sempre silencioso; o som de venda é tocado à
+    parte por play_sale_sound, respeitando a opção 'Som em novas vendas')."""
+    if sys.platform != "win32":
+        return
+    from xml.sax.saxutils import escape
+    toast_xml = (
+        "<toast><visual><binding template='ToastGeneric'>"
+        f"<text>{escape(title)}</text><text>{escape(message)}</text>"
+        "</binding></visual><audio silent='true'/></toast>"
+    )
+    try:
+        from winrt.windows.data.xml.dom import XmlDocument
+        from winrt.windows.ui.notifications import (
+            ToastNotification, ToastNotificationManager,
+        )
+        document = XmlDocument()
+        document.load_xml(toast_xml)
+        notifier = ToastNotificationManager.create_toast_notifier(_toast_app_id)
+        notifier.show(ToastNotification(document))
+    except Exception:
+        pass
+
+
+def notify_new_sales(records):
+    """Um toast por venda nova; um resumo quando são várias de uma vez."""
+    if sys.platform != "win32" or not records:
+        return
+    pt = config.get("language") != "en"
+    fmt = (lambda v: f"{v:,}".replace(",", ".")) if pt else (lambda v: f"{v:,}")
+    if len(records) == 1:
+        r = records[0]
+        title = "Nova venda! 💸" if pt else "New sale! 💸"
+        show_windows_notification(title, f"{r['item']} · +{fmt(r['amount'])} Robux")
+    else:
+        total = sum(r["amount"] for r in records)
+        title = (f"{len(records)} novas vendas" if pt
+                 else f"{len(records)} new sales")
+        body = (f"+{fmt(total)} Robux no total" if pt
+                else f"+{fmt(total)} Robux total")
+        show_windows_notification(title, body)
+
+
 def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
     """Monta o painel. refetch=False reaproveita o cache (troca de período é
     instantânea); só re-busca na API no refresh manual/automático. start/end
@@ -740,6 +840,10 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
         new_records = _state.get("new_records", [])
         if alert and new_records:
             _send_webhooks(new_records)
+            if config.get("sound"):
+                play_sale_sound()
+            if config.get("toast"):
+                notify_new_sales(new_records)
             new_sales = [{
                 "item": r["item"], "amount": r["amount"], "buyer": r["buyer"],
                 "thumb": thumbs.get(r["item_id"]) if r["item_id"] else None,
@@ -876,6 +980,7 @@ def init():
         except Exception:
             _state["user"] = None
             _state["connected"] = False
+    register_notification_app()
 
 
 def connect(cookie):

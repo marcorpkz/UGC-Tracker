@@ -464,20 +464,6 @@ function scheduleAuto(){
 }
 
 /* notificações de novas vendas */
-let audioCtx=null;
-function playBeep(){
-  try{
-    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
-    if(audioCtx.state==="suspended") audioCtx.resume();
-    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
-    o.type="sine"; o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
-    const n=audioCtx.currentTime;
-    g.gain.setValueAtTime(0.0001,n);
-    g.gain.exponentialRampToValueAtTime(0.3,n+0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001,n+0.35);
-    o.start(n); o.stop(n+0.35);
-  }catch(e){}
-}
 function toast(title, body){
   const host=$("#toastHost");
   const el2=el("div","toast",`<div class="tt">${title}</div><div class="tb">${body}</div>`);
@@ -490,7 +476,7 @@ function notifySales(sales){
     sales.slice(0,5).forEach(s=>toast(t("new_sale"),
       `${s.item} · +${fmt(s.amount)} Robux`));
   }
-  if(cfg && cfg.sound) playBeep();
+  // o som de venda toca no backend (play_sale_sound), respeitando a opção "Som"
 }
 
 function showDisconnected(){
