@@ -39,6 +39,7 @@ const STR = {
     compare_help:"Lado a lado, no período selecionado.",
     compare_need2:"Adicione 2+ fontes pra comparar.",
     cal_title:"Calendário de ganhos",cal_sales:"vendas",cal_days:"dias com venda",
+    cur_toggle:"Alternar Robux / Reais (R$)",
     cal_best:"Melhor dia",cal_streak_cur:"Streak atual",cal_streak_best:"Melhor streak no mês",
     cal_dword:"dias",
     cal_months:["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto",
@@ -93,6 +94,7 @@ const STR = {
     compare_help:"Side by side, for the selected period.",
     compare_need2:"Add 2+ sources to compare.",
     cal_title:"Earnings calendar",cal_sales:"sales",cal_days:"days with sales",
+    cur_toggle:"Toggle Robux / Reais (R$)",
     cal_best:"Best day",cal_streak_cur:"Current streak",cal_streak_best:"Best streak this month",
     cal_dword:"days",
     cal_months:["January","February","March","April","May","June","July","August",
@@ -130,6 +132,14 @@ const el = (tag,cls,html) => { const e=document.createElement(tag); if(cls)e.cla
 const nf = () => new Intl.NumberFormat(LANG==="pt"?"pt-BR":"en-US");
 const fmt = n => nf().format(Math.round(n||0));
 const RBX = `<svg class="rbx" viewBox="0 0 24 24"><use href="#robux"></use></svg>`;
+
+// moeda: "robux" mostra o ícone + número; "brl" converte p/ reais (1k = R$40).
+// Os dados sempre ficam em Robux; a conversão é só na exibição.
+let CUR = "robux", BRL_RATE = 0.04;
+const RS = `<span class="rs">R$</span>`;
+const brlFmt = () => new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+function cur(){ return CUR==="brl" ? RS : RBX; }               // prefixo/ícone da moeda
+function cmoney(v){ return CUR==="brl" ? brlFmt().format((v||0)*BRL_RATE) : fmt(v); }
 
 function fmtPct(p){
   p = Math.round(Math.abs(p));
@@ -186,6 +196,21 @@ function applyTheme(id){
   const ok = THEMES.some(x=>x.id===id) ? id : "green";
   document.documentElement.setAttribute("data-theme", ok);
 }
+function applyCurrency(){
+  CUR = (cfg && cfg.currency==="brl") ? "brl" : "robux";
+  if(cfg && cfg.brl_rate) BRL_RATE = cfg.brl_rate;
+  const btn=$("#currencyBtn");
+  if(btn){ btn.innerHTML = CUR==="brl" ? "R$" : RBX; btn.classList.toggle("on", CUR==="brl"); }
+}
+async function toggleCurrency(){
+  CUR = CUR==="brl" ? "robux" : "brl";
+  if(cfg) cfg.currency=CUR;
+  applyCurrency();
+  await api("set_currency", CUR);
+  if(lastData) applyDashboard(lastData);        // re-renderiza tudo na nova moeda
+  if(!$("#calendarModal").classList.contains("hidden")) loadCalendar();
+  if(!$("#compareModal").classList.contains("hidden")) openCompare();
+}
 function renderThemeGrid(sel){
   const box=$("#themeGrid"); if(!box) return; box.innerHTML="";
   THEMES.forEach(th=>{
@@ -224,11 +249,12 @@ function renderKpis(k){
   const row=$("#kpiRow"); row.innerHTML="";
   for(const def of KPIS){
     const card=el("div","kpi"+(def.green?" green":""));
-    const val = k ? (def.key==="balance" && k.balance==null ? "—" : fmt(k[def.key])) : "—";
+    const val = k ? (def.key==="balance" && k.balance==null ? "—"
+      : (def.rbx?cmoney(k[def.key]):fmt(k[def.key]))) : "—";
     const dv = (k && def.delta!=null) ? k[def.delta] : null;
     card.innerHTML =
-      `<div class="cap">${t(def.cap)}</div>
-       <div class="val">${def.rbx?RBX:""}<span>${val}</span></div>
+      `<div class="cap">${t(def.cap).replace("Robux", CUR==="brl"?"R$":"Robux")}</div>
+       <div class="val">${def.rbx?cur():""}<span>${val}</span></div>
        <div class="sub">${dv!=null?deltaChip(dv):""}<span>${t(def.note)}</span></div>`;
     row.appendChild(card);
   }
@@ -252,7 +278,7 @@ function renderHighlights(h){
   };
   const s=h&&h.selling, g=h&&h.grossing;
   row.appendChild(make("top_selling", s, s?`<span>${fmt(s.sales)} ${t("sales_word")}</span>`:""));
-  row.appendChild(make("top_grossing", g, g?`${RBX}<span>${fmt(g.revenue)}</span>`:""));
+  row.appendChild(make("top_grossing", g, g?`${cur()}<span>${cmoney(g.revenue)}</span>`:""));
 }
 
 /* =========================== métricas extras ============================= */
@@ -266,22 +292,23 @@ function renderMetrics(m){
   if(!m){ row.innerHTML=""; return; }
   const best=m.bestDay;
   const bestVal=best?fmtDay(best.date):"—";
-  const bestSub=best?`${RBX}${fmt(best.revenue)} · ${fmt(best.sales)} ${t("sales_word")}`
+  const bestSub=best?`${cur()}${cmoney(best.revenue)} · ${fmt(best.sales)} ${t("sales_word")}`
     :t("m_best_empty");
   const st=m.stale||{count:0,items:[]};
   const staleSub=st.count>0?t("m_stale_sub"):t("m_stale_none");
   const staleTitle=(st.items||[]).map(x=>`${x.name} — ${x.days}d`).join("\n").replace(/"/g,"'");
   row.innerHTML =
-    metricTile(t("m_ticket"), RBX+fmt(m.avg), t("m_ticket_sub")) +
-    metricTile(t("m_gross"), RBX+fmt(m.gross),
-      `${t("m_fee")} ${RBX}${fmt(m.fee)} · ${t("m_keep",{p:m.keepPct})}`) +
+    metricTile(t("m_ticket"), cur()+cmoney(m.avg), t("m_ticket_sub")) +
+    metricTile(t("m_gross"), cur()+cmoney(m.gross),
+      `${t("m_fee")} ${cur()}${cmoney(m.fee)} · ${t("m_keep",{p:m.keepPct})}`) +
     metricTile(t("m_best"), bestVal, bestSub) +
     metricTile(t("m_stale"), fmt(st.count), staleSub, staleTitle);
 }
 
 /* ============================= tabela ==================================== */
 function metric(val, pct, green, rbx){
-  return `<span class="metric ${green?"green":""}">${deltaChip(pct)}${rbx?RBX:""}<span class="v">${fmt(val)}</span></span>`;
+  return `<span class="metric ${green?"green":""}">${deltaChip(pct)}${rbx?cur():""}`
+    +`<span class="v">${rbx?cmoney(val):fmt(val)}</span></span>`;
 }
 function renderTable(items){
   const tb=$("#tableBody"); tb.innerHTML="";
@@ -314,7 +341,7 @@ function renderFeed(feed){
     row.innerHTML = thumbHtml(r.thumb,"")+
       `<div class="fr-main"><div class="fr-item">${r.item}</div>
        <div class="fr-meta">${meta}</div></div>
-       <div class="fr-amt ${r.pending?"pend":""}">${RBX}+${fmt(r.amount)}</div>`;
+       <div class="fr-amt ${r.pending?"pend":""}">${cur()}+${cmoney(r.amount)}</div>`;
     box.appendChild(row);
   }
 }
@@ -408,7 +435,9 @@ function buildChart(){
         x:{grid:{color:"#1B1F26"}, border:{display:false},
            ticks:{color:"#646A72", font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:10}},
         y:{grid:{color:"#1B1F26"}, border:{display:false}, beginAtZero:true,
-           ticks:{color:"#646A72", font:{size:10}, maxTicksLimit:5}}
+           ticks:{color:"#646A72", font:{size:10}, maxTicksLimit:5,
+             callback:(v)=> (chartMetric!=="sales" && CUR==="brl")
+               ? "R$"+fmt(v*BRL_RATE) : fmt(v)}}
       }
     },
     plugins:[crosshair]
@@ -421,14 +450,15 @@ function externalTip(ctx){
   const idx=m.dataPoints?.[0]?.dataIndex;
   if(idx==null){ tip.classList.add("hidden"); return; }
   const field = chartMetric==="sales" ? "counts" : "values";
-  const icon = chartMetric==="sales" ? "" : RBX;
+  const icon = chartMetric==="sales" ? "" : cur();
+  const useMoney = chartMetric!=="sales";
   let rows="";
   chartView.series.forEach((s,i)=>{
     if(hiddenSeries.has(s.name)) return;
     const col=seriesColor(i,s.isTotal);
     rows += `<div class="t-row"><span class="d" style="background:${col}"></span>
       <span class="t-name">${s.name.length>26?s.name.slice(0,25)+"…":s.name}</span>
-      <span class="t-val">${icon}${fmt(s[field][idx])}</span></div>`;
+      <span class="t-val">${icon}${useMoney?cmoney(s[field][idx]):fmt(s[field][idx])}</span></div>`;
   });
   tip.innerHTML=`<div class="t-date">${chartView.heads[idx]}</div>${rows}`;
   const wrap=$(".chart-wrap").getBoundingClientRect();
@@ -496,7 +526,7 @@ function renderSourcesSplit(split){
   const leg=split.map(s=>`<button class="split-leg" data-key="${s.key}">`
     +`<span class="sl-dot" style="background:${s.color||'var(--accent)'}"></span>`
     +`<span class="sl-name">${esc(s.label)}</span>`
-    +`<span class="sl-val">${fmt(s.revenue)} · ${s.pct}%</span></button>`).join("");
+    +`<span class="sl-val">${CUR==="brl"?"R$ ":""}${cmoney(s.revenue)} · ${s.pct}%</span></button>`).join("");
   box.innerHTML=`<div class="split-head">${t("split_title")}</div>`
     +`<div class="split-bar">${bar}</div><div class="split-legend">${leg}</div>`;
   box.classList.remove("hidden");
@@ -515,12 +545,13 @@ function renderCompare(data){
   const srcs=(data&&data.sources)||[];
   if(srcs.length<2){ box.innerHTML=`<div class="src-empty">${t("compare_need2")}</div>`; return; }
   const esc=s=>String(s||"").replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const unit=s=>s.replace("Robux", CUR==="brl"?"R$":"Robux");
   const rows=[
-    {k:"revenue",label:t("kpi_revenue"),rbx:true,lead:true},
+    {k:"revenue",label:unit(t("kpi_revenue")),rbx:true,lead:true},
     {k:"sales",label:t("kpi_sales"),lead:true},
     {k:"items",label:t("kpi_items"),lead:true},
     {k:"avg",label:t("m_ticket"),rbx:true,lead:true},
-    {k:"balance",label:t("kpi_balance"),rbx:true,lead:false},
+    {k:"balance",label:unit(t("kpi_balance")),rbx:true,lead:false},
     {k:"pending",label:t("kpi_pending"),rbx:true,lead:false},
   ];
   const head=`<tr><th class="cmp-corner"></th>`
@@ -532,7 +563,7 @@ function renderCompare(data){
     const tds=srcs.map((s,i)=>{
       const v=vals[i];
       const lead=m.lead && v!=null && v===max && max>0 && srcs.length>1;
-      const txt=v==null?"—":(m.rbx?RBX+fmt(v):fmt(v));
+      const txt=v==null?"—":(m.rbx?cur()+cmoney(v):fmt(v));
       return `<td class="${lead?"cmp-lead":""}">${txt}</td>`;
     }).join("");
     return `<tr><th class="cmp-mt">${m.label}</th>${tds}</tr>`;
@@ -562,18 +593,18 @@ function renderCalendar(d){
   const months=STR[LANG].cal_months, wds=STR[LANG].cal_wd;
   const ym=(y,m)=>`${String(y).padStart(4,"0")}-${String(m).padStart(2,"0")}`;
   $("#calMonth").textContent=`${months[d.month-1]} ${d.year}`;
-  const cur=ym(d.year,d.month);
-  $("#calPrev").disabled = cur<=d.minMonth;
-  $("#calNext").disabled = cur>=d.maxMonth;
+  const curYM=ym(d.year,d.month);
+  $("#calPrev").disabled = curYM<=d.minMonth;
+  $("#calNext").disabled = curYM>=d.maxMonth;
   $("#calWeek").innerHTML=wds.map(w=>`<span>${w}</span>`).join("");
   const best=d.bestDay;
   $("#calSummary").innerHTML=
-    `<div class="cal-total">${RBX}<span>${fmt(d.totalRevenue)}</span></div>`
+    `<div class="cal-total">${cur()}<span>${cmoney(d.totalRevenue)}</span></div>`
     +`<div class="cal-meta">`
     +`<span>${fmt(d.totalSales)} ${t("cal_sales")}</span>`
     +`<span class="cal-sep">·</span><span>${d.daysWithSales} ${t("cal_days")}</span>`
     +(best?`<span class="cal-sep">·</span><span>${t("cal_best")}: ${String(best.day).padStart(2,"0")}/`
-      +`${String(d.month).padStart(2,"0")} · ${RBX}${fmt(best.revenue)}</span>`:"")
+      +`${String(d.month).padStart(2,"0")} · ${cur()}${cmoney(best.revenue)}</span>`:"")
     +`</div>`;
   const cells=[];
   for(let i=0;i<d.firstWeekday;i++) cells.push(`<div class="cal-cell blank"></div>`);
@@ -586,7 +617,7 @@ function renderCalendar(d){
     cells.push(`<div class="${cls}" data-day="${day}">`
       +(isBest?`<span class="cal-crown">👑</span>`:"")
       +`<span class="cal-dnum">${day}</span>`
-      +(info?`<span class="cal-dval">${RBX}${fmt(info.revenue)}</span>`:"")+`</div>`);
+      +(info?`<span class="cal-dval">${cur()}${cmoney(info.revenue)}</span>`:"")+`</div>`);
   }
   $("#calGrid").innerHTML=cells.join("");
   $("#calDay").classList.add("hidden");       // fecha o detalhe ao trocar de mês
@@ -609,10 +640,10 @@ function renderCalDay(d){
   const items=(d.items||[]).slice(0,6).map(it=>
     `<div class="cday-item">`+thumbHtml(it.thumb,"cday-th")
     +`<span class="cday-name">${esc(it.name)}</span>`
-    +`<span class="cday-val">${it.sales}× · ${RBX}${fmt(it.revenue)}</span></div>`).join("");
+    +`<span class="cday-val">${it.sales}× · ${cur()}${cmoney(it.revenue)}</span></div>`).join("");
   box.innerHTML=
     `<div class="cday-head"><span class="cday-date">${wd}, ${dd}</span>`
-    +`<span class="cday-tot">${RBX}${fmt(d.revenue)}</span></div>`
+    +`<span class="cday-tot">${cur()}${cmoney(d.revenue)}</span></div>`
     +`<div class="cday-sub">${fmt(d.sales)} ${t("cal_sales")} · ${d.itemCount} ${t("cal_items_word")}</div>`
     +(items?`<div class="cday-items">${items}</div>`
       :`<div class="cday-empty">${t("cal_no_sales")}</div>`);
@@ -768,7 +799,12 @@ function buildDetailChart(){
   if(!detailData) return;
   if(detailChart){ detailChart.destroy(); detailChart=null; }
   const field = detailMetric==="sales" ? "counts" : "values";
-  const unit = detailMetric==="sales" ? t("m_sales").toLowerCase() : "Robux";
+  const isMoney = detailMetric!=="sales";
+  const unit = detailMetric==="sales" ? t("m_sales").toLowerCase()
+    : (CUR==="brl" ? "" : "Robux");
+  const lab = y => isMoney
+    ? (CUR==="brl" ? "R$ "+brlFmt().format(y*BRL_RATE) : fmt(y)+" Robux")
+    : fmt(y)+" "+unit;
   const ctx=$("#detailChart").getContext("2d");
   detailChart=new Chart(ctx,{
     type:"line",
@@ -781,11 +817,12 @@ function buildDetailChart(){
       plugins:{legend:{display:false},
         tooltip:{backgroundColor:"#12151A", borderColor:"#1E222A", borderWidth:1,
           titleColor:"#9AA0A6", bodyColor:"#ECEDEE", padding:10, displayColors:false,
-          callbacks:{label:c=>" "+fmt(c.parsed.y)+" "+unit}}},
+          callbacks:{label:c=>" "+lab(c.parsed.y)}}},
       scales:{x:{grid:{color:"#1B1F26"}, border:{display:false},
           ticks:{color:"#646A72", font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:8}},
         y:{grid:{color:"#1B1F26"}, border:{display:false}, beginAtZero:true,
-          ticks:{color:"#646A72", font:{size:10}, maxTicksLimit:4}}}}
+          ticks:{color:"#646A72", font:{size:10}, maxTicksLimit:4,
+            callback:(v)=> (isMoney && CUR==="brl") ? "R$"+fmt(v*BRL_RATE) : fmt(v)}}}}
   });
 }
 async function openItemDetail(assetId){
@@ -799,9 +836,9 @@ async function openItemDetail(assetId){
     + (d.created ? `  ·  ${t("col_created")} ${fmtDate(d.created)}` : "");
   $("#dtStats").innerHTML =
     statTile(t("kpi_sales"), fmt(d.sales)) +
-    statTile(t("kpi_revenue"), RBX+fmt(d.revenue)) +
-    statTile(t("d_avg"), RBX+fmt(d.avg)) +
-    statTile(t("kpi_pending"), RBX+fmt(d.pendingAmount)) +
+    statTile(t("kpi_revenue").replace("Robux", CUR==="brl"?"R$":"Robux"), cur()+cmoney(d.revenue)) +
+    statTile(t("d_avg"), cur()+cmoney(d.avg)) +
+    statTile(t("kpi_pending"), cur()+cmoney(d.pendingAmount)) +
     statTile(t("d_first"), fmtDate(d.first)) +
     statTile(t("d_last"), fmtDate(d.last));
   $("#dtRoblox").onclick=()=> api("open_external", "https://www.roblox.com/catalog/"+d.assetId);
@@ -1041,6 +1078,7 @@ function wire(){
     $("#srcStep1").classList.remove("hidden"); $("#srcErr2").classList.add("hidden"); };
   $("#srcAdd").onclick=srcAdd;
   $("#compareClose").onclick=()=>closeModal("#compareModal");
+  $("#currencyBtn").onclick=toggleCurrency;
   $("#calendarBtn").onclick=openCalendar;
   $("#calClose").onclick=()=>closeModal("#calendarModal");
   $("#calPrev").onclick=()=>calShift(-1);
@@ -1120,7 +1158,7 @@ async function checkUpdate(){
 async function start(){
   wire();
   cfg = await api("boot");
-  applyLang(cfg.language); applyTheme(cfg.theme);
+  applyLang(cfg.language); applyTheme(cfg.theme); applyCurrency();
   $("#verLabel").textContent = cfg.version || "";
   setActivePeriod(); syncDateRange();
   if(cfg.connected) loadDashboard(); else showDisconnected();
@@ -1154,7 +1192,8 @@ const MOCK_SOURCES=[
 function mockCfg(extra){
   return {language:"pt",theme:"green",auto_refresh:true,interval:5,sound:true,toast:true,
     webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
-    active_source:"all",default_source:"",sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
+    active_source:"all",default_source:"",currency:"robux",brl_rate:0.04,
+    sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
     user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
 }
 function mock(method, args){
@@ -1178,6 +1217,7 @@ function mock(method, args){
     return {ok:true,sources:MOCK_SOURCES};
   }
   if(method==="set_default_source") return {ok:true,default_source:args[0]||""};
+  if(method==="set_currency") return {ok:true,currency:args[0]||"robux"};
   if(method==="calendar_month"){
     const y=args[0], m=args[1];
     const ndays=new Date(y,m,0).getDate();

@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.11.0"
+APP_VERSION = "2.12.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -135,12 +135,15 @@ THEMES = ("green", "cyan", "blue", "purple", "pink", "amber")
 SOURCE_COLORS = ("#2FC896", "#4FA9F0", "#B57BF0", "#F070A8",
                  "#E0A83D", "#2FD0C8", "#E0574F", "#6E8BFF")
 
+BRL_PER_1K = 40          # conversão fixa: 1000 Robux = R$ 40 (opção de ver em reais)
+
 DEFAULT_CONFIG = {
     "language": "pt",
     "theme": "green",
     "sources": [],            # [{"label","owner_type","owner_id","cookie_enc"}]
     "active_source": "all",   # owner_key ("user:<id>"/"group:<id>") ou "all"
     "default_source": "",     # fonte aberta ao iniciar ("" = usa a última usada)
+    "currency": "robux",      # "robux" ou "brl" (mostra valores em R$)
     "auto_refresh": True,
     "interval": 5,
     "sound": True,
@@ -1597,6 +1600,15 @@ def calendar_day(year, month, day):
     }
 
 
+def set_currency(value):
+    """Alterna a moeda exibida: "robux" ou "brl" (reais). Só muda a exibição;
+    os dados ficam sempre em Robux. Persiste no config."""
+    value = "brl" if str(value) == "brl" else "robux"
+    config["currency"] = value
+    save_config()
+    return {"ok": True, "currency": value}
+
+
 def set_active(key):
     global _active
     key = str(key or "all")
@@ -1638,6 +1650,8 @@ def safe_config():
         "sources": list_sources(),
         "active_source": _active,
         "default_source": config.get("default_source") or "",
+        "currency": config.get("currency") or "robux",
+        "brl_rate": BRL_PER_1K / 1000.0,
         "source_colors": list(SOURCE_COLORS),
         "connected": _any_connected(),
         "user": _state.get("user"),

@@ -59,6 +59,9 @@ class Api:
     def calendar_day(self, year, month, day):
         return core.calendar_day(year, month, day)
 
+    def set_currency(self, value):
+        return core.set_currency(value)
+
     def set_active(self, key):
         return core.set_active(key)
 

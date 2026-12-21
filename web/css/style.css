@@ -167,6 +167,12 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
 /* ---- robux icon ---- */
 .rbx{fill:currentColor; vertical-align:-2px}
 
+/* ---- prefixo de moeda (R$) ---- */
+.rs{font-weight:700; margin-right:4px; letter-spacing:-.5px}
+.cur-btn{font-weight:800; font-size:13px; letter-spacing:-.5px}
+.cur-btn .rbx{width:16px; height:16px; vertical-align:-3px}
+.cur-btn.on{color:var(--accent)}
+
 /* ---- chart ---- */
 .chart-card{margin-bottom:14px}
 .chart-controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-end}
