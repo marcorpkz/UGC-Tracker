@@ -30,6 +30,9 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
+; fecha o app em execucao antes de substituir o exe (evita "DeleteFile falhou; codigo 5")
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -48,3 +51,16 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  rc: Integer;
+begin
+  { Garante que o exe nao esteja em uso antes de substituir (fallback caso o
+    Restart Manager nao feche o app): encerra o processo e a arvore do WebView2. }
+  Exec(ExpandConstant('{cmd}'), '/c taskkill /im "{#MyAppExe}" /f /t >nul 2>&1', '',
+       SW_HIDE, ewWaitUntilTerminated, rc);
+  Sleep(1000);
+  Result := '';
+end;
