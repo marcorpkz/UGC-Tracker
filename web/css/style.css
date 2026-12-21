@@ -286,6 +286,52 @@ td.num{text-align:right}
 .toast .tb{margin-top:3px}
 @keyframes slideIn{from{opacity:0; transform:translateY(10px)}to{opacity:1; transform:none}}
 
+/* ---- seletor de fonte (cabeçalho) ---- */
+#sourceModal{z-index:55}   /* acima das Configurações quando aberto de dentro delas */
+.source-picker{position:relative}
+.chip .caret{color:var(--dim); font-size:10px; margin-left:2px}
+.chip.on .caret{color:var(--txt2)}
+.source-menu{position:absolute; top:calc(100% + 6px); right:0; z-index:40;
+  min-width:230px; background:var(--elev); border:1px solid var(--hair);
+  border-radius:var(--radius-sm); box-shadow:var(--shadow); padding:5px; overflow:hidden}
+.sm-item{display:flex; align-items:center; gap:8px; width:100%; text-align:left;
+  background:transparent; border:none; color:var(--txt); cursor:pointer;
+  padding:8px 10px; border-radius:8px; font-size:13px}
+.sm-item:hover{background:var(--elev-hi)}
+.sm-item.active{background:var(--elev-hi)}
+.sm-main{flex:1; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.sm-sub{color:var(--dim); font-size:11px; font-weight:600}
+.sm-check{color:var(--accent); font-weight:800}
+.sm-err{color:var(--neg); font-weight:800}
+.sm-div{height:1px; background:var(--hairline); margin:5px 4px}
+.sm-add .sm-main{color:var(--accent); font-weight:700}
+
+/* ---- lista de fontes (configurações) ---- */
+.source-list{display:flex; flex-direction:column; gap:7px; margin-top:4px}
+.src-empty{color:var(--dim); font-size:13px; padding:6px 2px}
+.src-row{display:flex; align-items:center; gap:9px}
+.src-dot{width:8px; height:8px; border-radius:50%; background:var(--dim); flex:none}
+.src-dot.on{background:var(--accent); box-shadow:0 0 7px var(--accent)}
+.src-dot.err{background:var(--neg)}
+.src-label{flex:1; min-width:0; background:var(--elev); color:var(--txt);
+  border:1px solid var(--hair); border-radius:8px; padding:7px 10px; font-size:13px}
+.src-label:focus{outline:none; border-color:var(--accent)}
+.src-sub{color:var(--dim); font-size:11px; font-weight:600; flex:none}
+.src-del{background:transparent; border:none; color:var(--dim); cursor:pointer;
+  font-size:14px; padding:4px 6px; border-radius:6px; flex:none}
+.src-del:hover{background:rgba(224,87,79,.12); color:var(--neg)}
+.add-source{margin-top:10px}
+
+/* ---- picks (adicionar fonte, passo 2) ---- */
+.src-picks{display:flex; flex-direction:column; gap:8px; margin:6px 0 2px}
+.pick{display:flex; align-items:center; gap:10px; background:var(--elev);
+  border:1px solid var(--hair); border-radius:var(--radius-sm); padding:11px 13px; cursor:pointer}
+.pick:hover{border-color:var(--accent-dk)}
+.pick input{width:16px; height:16px; accent-color:var(--accent); flex:none}
+.pick.added{opacity:.55; cursor:default}
+.pick .pk-main{flex:1; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pick .pk-sub{color:var(--dim); font-size:11px; font-weight:600; flex:none}
+
 @media (max-width:1180px){
   .kpi-row{grid-template-columns:repeat(3,1fr)}
   .metrics-row{grid-template-columns:repeat(2,1fr)}

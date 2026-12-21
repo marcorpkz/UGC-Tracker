@@ -21,9 +21,13 @@
     <span class="brand-sub" data-i18n="tagline">Acompanhe as vendas dos seus itens em tempo real</span>
   </div>
   <div class="topbar-actions">
-    <button id="accountChip" class="chip">
-      <span class="dot"></span><span id="accountText" data-i18n="not_connected">Conectar conta</span>
-    </button>
+    <div class="source-picker">
+      <button id="sourceChip" class="chip">
+        <span class="dot"></span><span id="sourceText" data-i18n="not_connected">Conectar conta</span>
+        <span class="caret">▾</span>
+      </button>
+      <div id="sourceMenu" class="source-menu hidden"></div>
+    </div>
     <button id="refreshBtn" class="btn-accent"><span class="ico">⟳</span><span data-i18n="refresh">Atualizar</span></button>
     <button id="updateBtn" class="btn-accent hidden"><span class="ico">⭳</span><span data-i18n="update">Atualizar app</span></button>
     <button id="settingsBtn" class="icon-btn" title="Configurações">⚙</button>
@@ -123,17 +127,30 @@
   </footer>
 </main>
 
-<!-- MODAL: conectar -->
-<div id="connectModal" class="modal-backdrop hidden">
+<!-- MODAL: adicionar fonte (passo 1 cookie, passo 2 escolher conta/grupos) -->
+<div id="sourceModal" class="modal-backdrop hidden">
   <div class="modal">
-    <h3 data-i18n="connect_title">Conectar conta Roblox</h3>
-    <p class="muted" data-i18n="connect_help">Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.</p>
-    <div class="warn" data-i18n="connect_warn">⚠ Nunca compartilhe esse cookie com ninguém. Ele dá acesso à sua conta.</div>
-    <textarea id="cookieInput" rows="4" placeholder="_|WARNING:-DO-NOT-SHARE-THIS...|_..."></textarea>
-    <div id="connectErr" class="form-err hidden"></div>
-    <div class="modal-actions">
-      <button id="connectCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
-      <button id="connectGo" class="btn-accent" data-i18n="connect_do">Conectar</button>
+    <h3 data-i18n="add_source_title">Adicionar fonte</h3>
+
+    <div id="srcStep1">
+      <p class="muted" data-i18n="connect_help">Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.</p>
+      <div class="warn" data-i18n="connect_warn">⚠ Nunca compartilhe esse cookie com ninguém. Ele dá acesso à sua conta.</div>
+      <textarea id="cookieInput" rows="4" placeholder="_|WARNING:-DO-NOT-SHARE-THIS...|_..."></textarea>
+      <div id="connectErr" class="form-err hidden"></div>
+      <div class="modal-actions">
+        <button id="srcCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
+        <button id="srcNext" class="btn-accent" data-i18n="continue_btn">Continuar</button>
+      </div>
+    </div>
+
+    <div id="srcStep2" class="hidden">
+      <p class="muted" data-i18n="pick_sources">Escolha o que rastrear com esta conta:</p>
+      <div id="srcPicks" class="src-picks"></div>
+      <div id="srcErr2" class="form-err hidden"></div>
+      <div class="modal-actions spread">
+        <button id="srcBack" class="ghost-btn" data-i18n="back">Voltar</button>
+        <button id="srcAdd" class="btn-accent" data-i18n="add_btn">Adicionar</button>
+      </div>
     </div>
   </div>
 </div>
@@ -143,15 +160,9 @@
   <div class="modal">
     <h3 data-i18n="settings_title">Configurações</h3>
 
-    <label class="field-label" data-i18n="source">Origem das vendas</label>
-    <div id="ownerSeg" class="segmented">
-      <button data-owner="user" data-i18n="owner_user">Minha conta</button>
-      <button data-owner="group" data-i18n="owner_group">Grupo</button>
-    </div>
-    <div id="groupField" class="field hidden">
-      <label class="field-label" data-i18n="group_id">ID do grupo</label>
-      <input id="groupInput" type="text" placeholder="123456789">
-    </div>
+    <label class="field-label" data-i18n="sources_label">Fontes de vendas</label>
+    <div id="sourceList" class="source-list"></div>
+    <button id="addSourceBtn" class="ghost-btn add-source" data-i18n="add_source">+ Adicionar fonte</button>
 
     <label class="field-label" data-i18n="interval">Atualização automática (min)</label>
     <input id="intervalInput" type="number" min="1" max="120">

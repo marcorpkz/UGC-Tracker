@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -43,6 +43,7 @@ USER_SUMMARY_URL = "https://economy.roblox.com/v2/users/{id}/revenue/summary/{tf
 GROUP_SUMMARY_URL = "https://economy.roblox.com/v2/groups/{id}/revenue/summary/{tf}"
 USER_CURRENCY_URL = "https://economy.roblox.com/v1/user/currency"
 GROUP_CURRENCY_URL = "https://economy.roblox.com/v1/groups/{id}/currency"
+USER_GROUPS_URL = "https://groups.roblox.com/v1/users/{id}/groups/roles"
 THUMB_URL = "https://thumbnails.roblox.com/v1/assets"
 ASSET_DETAILS_URL = "https://economy.roblox.com/v2/assets/{id}/details"
 
@@ -130,9 +131,8 @@ THEMES = ("green", "cyan", "blue", "purple", "pink", "amber")
 DEFAULT_CONFIG = {
     "language": "pt",
     "theme": "green",
-    "owner_type": "user",
-    "group_id": "",
-    "cookie_enc": "",
+    "sources": [],            # [{"label","owner_type","owner_id","cookie_enc"}]
+    "active_source": "all",   # owner_key ("user:<id>"/"group:<id>") ou "all"
     "auto_refresh": True,
     "interval": 5,
     "sound": True,
@@ -141,8 +141,17 @@ DEFAULT_CONFIG = {
 }
 
 config = dict(DEFAULT_CONFIG)
-_cookie = ""
-_state = {"connected": False, "user": None, "records": [], "owner_key": ""}
+
+# Múltiplas fontes: cada fonte é uma origem de vendas (conta ou grupo) com cookie
+# próprio. _sources é o runtime (cookie decriptado + conta resolvida); a lista
+# persistida fica em config["sources"]. _live guarda saldo/a-liberar por fonte.
+# _state espelha a VISÃO ATIVA (uma fonte ou "todas somadas") p/ o painel.
+_sources = []
+_active = "all"
+_live = {}
+_state = {"records": [], "new_records": [], "thumbs": {}, "details": {},
+          "name2id": {}, "pending": 0, "balance": None,
+          "user": None, "connected": False}
 
 
 def load_config():
@@ -162,17 +171,59 @@ def load_config():
             elif isinstance(default, int):
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
                     cfg[k] = int(v)
+            elif isinstance(default, list):
+                if isinstance(v, list):
+                    cfg[k] = v
             elif isinstance(v, str):
                 cfg[k] = v
+        # migração do modelo antigo (fonte única) p/ lista de fontes
+        if not cfg["sources"] and data.get("cookie_enc"):
+            cfg["sources"] = _migrate_legacy(data)
+    cfg["sources"] = _clean_sources(cfg["sources"])
     if cfg["language"] not in ("pt", "en"):
         cfg["language"] = "pt"
     if cfg["theme"] not in THEMES:
         cfg["theme"] = "green"
-    if cfg["owner_type"] not in ("user", "group"):
-        cfg["owner_type"] = "user"
     cfg["interval"] = min(max(cfg["interval"], MIN_INTERVAL), MAX_INTERVAL)
     config = cfg
     return cfg
+
+
+def _migrate_legacy(data):
+    """Config 2.x tinha uma fonte só (owner_type + group_id + cookie_enc).
+    Vira a 1ª fonte da lista. Conta pessoal: owner_id é resolvido no init()."""
+    enc = data.get("cookie_enc") or ""
+    if not enc:
+        return []
+    if data.get("owner_type") == "group":
+        gid = str(data.get("group_id") or "").strip()
+        if not gid:
+            return []
+        return [{"label": f"Grupo {gid}", "owner_type": "group",
+                 "owner_id": gid, "cookie_enc": enc}]
+    return [{"label": "", "owner_type": "user", "owner_id": "", "cookie_enc": enc}]
+
+
+def _clean_sources(items):
+    """Valida/dedup a lista de fontes vinda do disco."""
+    out, seen = [], set()
+    for s in items if isinstance(items, list) else []:
+        if not isinstance(s, dict):
+            continue
+        ot = s.get("owner_type")
+        oid = str(s.get("owner_id") or "").strip()
+        enc = s.get("cookie_enc") or ""
+        if ot not in ("user", "group") or not enc:
+            continue
+        if ot == "group" and not oid:
+            continue
+        key = owner_key(ot, oid) if oid else f"user:?{len(out)}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"label": str(s.get("label") or ""), "owner_type": ot,
+                    "owner_id": oid, "cookie_enc": enc})
+    return out
 
 
 def save_config():
@@ -292,6 +343,31 @@ def fetch_balance(cookie, owner_type, owner_id):
     except (requests.RequestException, ValueError):
         return None
     return None
+
+
+def fetch_user_groups(cookie, user_id):
+    """Grupos da conta (dono primeiro, depois rank alto) p/ escolher qual
+    rastrear ao adicionar uma fonte. Quem não tiver permissão de receita só
+    descobre no refresh (erro 'group'), o que a UI já trata."""
+    s = roblox_session(cookie)
+    try:
+        r = s.get(USER_GROUPS_URL.format(id=user_id), timeout=15)
+        r.raise_for_status()
+        rows = r.json().get("data", [])
+    except (requests.RequestException, ValueError):
+        return []
+    out = []
+    for row in rows:
+        grp = row.get("group") or {}
+        role = row.get("role") or {}
+        gid = grp.get("id")
+        if not gid:
+            continue
+        is_owner = (grp.get("owner") or {}).get("userId") == user_id
+        out.append({"id": str(gid), "name": grp.get("name") or f"Grupo {gid}",
+                    "rank": int(role.get("rank", 0) or 0), "isOwner": bool(is_owner)})
+    out.sort(key=lambda g: (not g["isOwner"], -g["rank"]))
+    return out
 
 
 _thumb_urls = {}      # asset_id -> imageUrl (cache em memória)
@@ -664,13 +740,62 @@ def insights(records, period, start=None, end=None):
 
 # ============================= montagem da UI ================================
 
-def _owner():
-    ot = config["owner_type"]
-    if ot == "group":
-        oid = (config.get("group_id") or "").strip()
-        return ot, oid
-    user = _state.get("user") or {}
-    return ot, user.get("id")
+def _source_key(s):
+    oid = str(s.get("owner_id") or "").strip()
+    return owner_key(s["owner_type"], oid) if oid else ""
+
+
+def _default_label(owner_type, owner_id, user):
+    if owner_type == "group":
+        return f"Grupo {owner_id}"
+    u = user or {}
+    return u.get("display") or u.get("name") or f"Conta {owner_id}"
+
+
+def _load_sources():
+    """Constrói o runtime _sources a partir de config['sources']."""
+    global _sources
+    out = []
+    for s in config.get("sources", []):
+        out.append({
+            "label": s.get("label") or "",
+            "owner_type": s["owner_type"],
+            "owner_id": str(s.get("owner_id") or "").strip(),
+            "cookie_enc": s.get("cookie_enc") or "",
+            "cookie": secret_load(s.get("cookie_enc") or ""),
+            "user": None, "connected": False, "error": None,
+        })
+    _sources = out
+
+
+def _persist_sources():
+    config["sources"] = [{
+        "label": s["label"], "owner_type": s["owner_type"],
+        "owner_id": s["owner_id"], "cookie_enc": s["cookie_enc"],
+    } for s in _sources]
+    save_config()
+
+
+def _active_keys():
+    """Chaves de fonte da visão ativa (a fonte escolhida ou todas)."""
+    keys = [k for k in (_source_key(s) for s in _sources) if k]
+    if _active == "all":
+        return keys
+    return [_active] if _active in keys else keys
+
+
+def _any_connected():
+    return any(s.get("connected") and _source_key(s) for s in _sources)
+
+
+def list_sources():
+    """Fontes p/ a UI (sem cookie). 'key' = owner_key, identidade estável."""
+    return [{
+        "key": _source_key(s), "label": s.get("label") or _source_key(s),
+        "owner_type": s["owner_type"], "owner_id": s["owner_id"],
+        "connected": bool(s.get("connected")), "error": s.get("error"),
+        "user": s.get("user"),
+    } for s in _sources if _source_key(s)]
 
 
 def _item_payload(name, v, name2id, thumbs, details):
@@ -686,44 +811,87 @@ def _item_payload(name, v, name2id, thumbs, details):
     }
 
 
-def refresh_data():
-    """Busca na API do Roblox, grava no histórico (SQLite) e carrega o histórico
-    completo em cache (_state). Retorna erro ou None."""
-    ot, oid = _owner()
-    if ot == "group" and not oid:
-        return "no_group"
-    if not oid:
+def refresh_all():
+    """Busca na API cada fonte da visão ativa, grava no histórico (SQLite) e
+    atualiza o saldo/a-liberar por fonte (_live) e os registros novos. Reconstrói
+    a visão ativa em _state. Retorna erro só se NENHUMA fonte pôde atualizar."""
+    targets = [s for s in _sources if _source_key(s) in _active_keys()]
+    if not targets:
         return "not_connected"
-    try:
-        fresh = fetch_transactions(_cookie, ot, oid)
-    except PermissionError as e:
-        return "group" if str(e) == "group" else "cookie"
-    except requests.RequestException:
-        return "network"
-    okey = owner_key(ot, oid)
-    existing = history_keys(okey)             # chaves já vistas antes deste fetch
-    had_history = bool(existing)
-    history_save(okey, fresh)                 # acumula tudo que passou pela janela
-    records = history_load(okey) or fresh     # histórico completo (ou o fresco)
-    # vendas novas = nunca vistas (robusto mesmo com id=0 na API); a 1a carga seeda
-    _state["new_records"] = (
-        [r for r in fresh if r["key"] not in existing] if had_history else [])
-    _state["owner_key"] = okey
-    _state["records"] = records
-    pending = fetch_pending(_cookie, ot, oid)
-    if pending is None:
-        pending = sum(r["amount"] for r in records if r["pending"])
-    _state["pending"] = pending
-    _state["balance"] = fetch_balance(_cookie, ot, oid)
+    new_records, all_ids = [], []
+    ok_any, last_err = False, None
+    for s in targets:
+        key = _source_key(s)
+        if not s.get("connected") or not s["cookie"]:
+            last_err = s.get("error") or "cookie"
+            continue
+        try:
+            fresh = fetch_transactions(s["cookie"], s["owner_type"], s["owner_id"])
+        except PermissionError as e:
+            s["error"] = "group" if str(e) == "group" else "cookie"
+            last_err = s["error"]
+            continue
+        except requests.RequestException:
+            last_err = "network"
+            continue
+        existing = history_keys(key)
+        had = bool(existing)
+        history_save(key, fresh)
+        if had:
+            new_records += [r for r in fresh if r["key"] not in existing]
+        recs = history_load(key)
+        pending = fetch_pending(s["cookie"], s["owner_type"], s["owner_id"])
+        if pending is None:
+            pending = sum(r["amount"] for r in recs if r["pending"])
+        _live[key] = {"pending": pending or 0,
+                      "balance": fetch_balance(s["cookie"], s["owner_type"], s["owner_id"])}
+        all_ids += [r["item_id"] for r in recs if r["item_id"]]
+        s["error"] = None
+        ok_any = True
+    if not ok_any:
+        return last_err or "network"
+    # miniaturas/detalhes são compartilhados; usa o cookie de qualquer fonte ok
+    ck = next((s["cookie"] for s in targets
+               if s.get("connected") and s["cookie"]), "")
+    ids = [i for i in dict.fromkeys(all_ids) if i]
+    if ck:
+        fetch_details_map(ck, ids)
+        fetch_thumb_urls(ck, ids)
+    _state["new_records"] = new_records
+    _rebuild_state()
+    return None
+
+
+def _rebuild_state():
+    """Monta _state (records/thumbs/kpis de carteira) da visão ativa a partir do
+    histórico local — instantâneo ao trocar de fonte ou período (sem rede)."""
+    keys = _active_keys()
+    records = []
+    for k in keys:
+        records += history_load(k)
+    records.sort(key=lambda x: x["created"], reverse=True)
     name2id = {}
     for r in records:
         if r["item"] not in name2id and r["item_id"]:
             name2id[r["item"]] = r["item_id"]
-    _state["name2id"] = name2id
     ids = [i for i in dict.fromkeys(r["item_id"] for r in records) if i]
-    _state["details"] = fetch_details_map(_cookie, ids)
-    _state["thumbs"] = fetch_thumb_urls(_cookie, ids)
-    return None
+    ck = next((s["cookie"] for s in _sources
+               if s.get("connected") and s["cookie"]), "")
+    _state["records"] = records
+    _state["name2id"] = name2id
+    _state["details"] = fetch_details_map(ck, ids)
+    _state["thumbs"] = {i: _thumb_urls.get(i) for i in ids if i}
+    _state["pending"] = sum((_live.get(k, {}).get("pending") or 0) for k in keys)
+    bals = [_live.get(k, {}).get("balance") for k in keys]
+    bals = [b for b in bals if b is not None]
+    _state["balance"] = sum(bals) if bals else None
+    _state["connected"] = bool(keys)
+    if _active == "all":
+        _state["user"] = {"all": True, "count": len(keys)}
+    else:
+        s = next((x for x in _sources if _source_key(x) == _active), None)
+        _state["user"] = (s and s.get("user")) or (
+            {"display": s.get("label")} if s else None)
 
 
 # ============================= notificação nativa ============================
@@ -828,12 +996,12 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
     custom = bool(start and end)
     if not custom and period not in PERIOD_DAYS and period != "all":
         period = "30d"
-    if not _cookie:
+    if not _any_connected():
         return {"error": "not_connected"}
 
     new_sales = []
     if refetch or not _state.get("records"):
-        err = refresh_data()
+        err = refresh_all()
         if err:
             return {"error": err}
         thumbs = _state.get("thumbs", {})
@@ -971,20 +1139,45 @@ def item_detail(item_id):
 
 def init():
     load_config()
-    global _cookie
-    _cookie = secret_load(config["cookie_enc"]) if config["cookie_enc"] else ""
-    if _cookie:
+    _load_sources()
+    global _active
+    _active = config.get("active_source") or "all"
+    changed = False
+    for s in _sources:
+        if not s["cookie"]:
+            s["error"] = "cookie"
+            continue
         try:
-            _state["user"] = fetch_whoami(_cookie)
-            _state["connected"] = True
+            u = fetch_whoami(s["cookie"])
+            s["user"] = u
+            s["connected"] = True
+            s["error"] = None
+            if s["owner_type"] == "user" and not s["owner_id"]:
+                s["owner_id"] = str(u["id"])      # resolve a conta migrada
+                changed = True
+            if not s["label"]:
+                s["label"] = _default_label(s["owner_type"], s["owner_id"], u)
+                changed = True
         except Exception:
-            _state["user"] = None
-            _state["connected"] = False
+            s["connected"] = False
+            s["error"] = "cookie"
+    bad = [s for s in _sources if not _source_key(s)]   # conta pessoal sem id
+    if bad:
+        _sources[:] = [s for s in _sources if _source_key(s)]
+        changed = True
+    keys = {_source_key(s) for s in _sources}
+    if _active != "all" and _active not in keys:
+        _active = "all"
+        config["active_source"] = "all"
+        changed = True
+    if changed:
+        _persist_sources()
     register_notification_app()
 
 
-def connect(cookie):
-    global _cookie
+def source_preview(cookie):
+    """Valida o cookie e devolve a conta + os grupos dela, p/ o usuário escolher
+    o que rastrear ao adicionar uma fonte."""
     cookie = (cookie or "").strip()
     if not cookie:
         return {"error": "empty"}
@@ -994,20 +1187,114 @@ def connect(cookie):
         return {"error": "cookie"}
     except requests.RequestException:
         return {"error": "network"}
-    _cookie = cookie
-    _state["user"] = user
-    _state["connected"] = True
-    config["cookie_enc"] = secret_store(cookie)
+    groups = fetch_user_groups(cookie, user["id"])
+    existing = {_source_key(s) for s in _sources}
+    ukey = owner_key("user", user["id"])
+    return {
+        "ok": True, "user": user,
+        "userKey": ukey, "userAdded": ukey in existing,
+        "groups": [{"id": g["id"], "name": g["name"], "isOwner": g["isOwner"],
+                    "key": owner_key("group", g["id"]),
+                    "added": owner_key("group", g["id"]) in existing}
+                   for g in groups],
+    }
+
+
+def add_sources(cookie, picks):
+    """picks = [{owner_type, owner_id, label?}]. Cada um vira (ou atualiza) uma
+    fonte com o cookie informado — guardado criptografado por fonte (DPAPI)."""
+    cookie = (cookie or "").strip()
+    if not cookie or not isinstance(picks, list):
+        return {"error": "empty"}
+    try:
+        user = fetch_whoami(cookie)
+    except PermissionError:
+        return {"error": "cookie"}
+    except requests.RequestException:
+        return {"error": "network"}
+    enc = secret_store(cookie)
+    added = 0
+    for p in picks:
+        if not isinstance(p, dict):
+            continue
+        ot = p.get("owner_type")
+        oid = str(p.get("owner_id") or "").strip()
+        if ot not in ("user", "group") or not oid:
+            continue
+        label = (p.get("label") or "").strip() or _default_label(ot, oid, user)
+        key = owner_key(ot, oid)
+        ex = next((s for s in _sources if _source_key(s) == key), None)
+        if ex:
+            ex.update({"label": label, "cookie_enc": enc, "cookie": cookie,
+                       "connected": True, "error": None})
+            if ot == "user":
+                ex["user"] = user
+        else:
+            _sources.append({
+                "label": label, "owner_type": ot, "owner_id": oid,
+                "cookie_enc": enc, "cookie": cookie,
+                "user": user if ot == "user" else None,
+                "connected": True, "error": None})
+        added += 1
+    if added:
+        _persist_sources()
+    return {"ok": True, "added": added, "sources": list_sources()}
+
+
+def remove_source(key):
+    global _active
+    key = str(key or "")
+    before = len(_sources)
+    _sources[:] = [s for s in _sources if _source_key(s) != key]
+    _live.pop(key, None)
+    if _active == key:
+        _active = "all"
+        config["active_source"] = "all"
+    _persist_sources()
+    _rebuild_state()
+    return {"ok": True, "removed": before - len(_sources),
+            "active": _active, "sources": list_sources()}
+
+
+def rename_sources(items):
+    """items = [{key, label}] — aplica os rótulos editados nas Configurações."""
+    if not isinstance(items, list):
+        return {"ok": False}
+    labels = {str(i.get("key")): (i.get("label") or "").strip()
+              for i in items if isinstance(i, dict) and i.get("key")}
+    for s in _sources:
+        k = _source_key(s)
+        if labels.get(k):
+            s["label"] = labels[k]
+    _persist_sources()
+    return {"ok": True, "sources": list_sources()}
+
+
+def set_active(key):
+    global _active
+    key = str(key or "all")
+    keys = {_source_key(s) for s in _sources}
+    if key != "all" and key not in keys:
+        key = "all"
+    _active = key
+    config["active_source"] = key
     save_config()
-    return {"ok": True, "user": user}
+    _rebuild_state()
+    return {"ok": True, "active": _active}
 
 
 def disconnect():
-    global _cookie
-    _cookie = ""
-    _state.update({"connected": False, "user": None, "records": []})
-    config["cookie_enc"] = ""
+    """Remove TODAS as fontes (o histórico local é preservado no SQLite)."""
+    global _active
+    _sources.clear()
+    _live.clear()
+    _active = "all"
+    config["sources"] = []
+    config["active_source"] = "all"
     save_config()
+    _state.update({"records": [], "new_records": [], "user": None,
+                   "connected": False, "pending": 0, "balance": None,
+                   "name2id": {}, "thumbs": {}, "details": {}})
     return {"ok": True}
 
 
@@ -1015,16 +1302,16 @@ def safe_config():
     return {
         "language": config["language"],
         "theme": config["theme"],
-        "owner_type": config["owner_type"],
-        "group_id": config["group_id"],
         "auto_refresh": config["auto_refresh"],
         "interval": config["interval"],
         "sound": config["sound"],
         "toast": config["toast"],
         "has_webhook": bool(config["webhook_url"]),
         "webhook_url": config["webhook_url"],
-        "connected": _state["connected"],
-        "user": _state["user"],
+        "sources": list_sources(),
+        "active_source": _active,
+        "connected": _any_connected(),
+        "user": _state.get("user"),
         "version": APP_VERSION,
     }
 
@@ -1032,7 +1319,7 @@ def safe_config():
 def set_config(patch):
     if not isinstance(patch, dict):
         return safe_config()
-    for k in ("language", "theme", "owner_type", "group_id", "webhook_url"):
+    for k in ("language", "theme", "webhook_url"):
         if k in patch and isinstance(patch[k], str):
             config[k] = patch[k]
     for k in ("auto_refresh", "sound", "toast"):
@@ -1048,8 +1335,6 @@ def set_config(patch):
         config["language"] = "pt"
     if config["theme"] not in THEMES:
         config["theme"] = "green"
-    if config["owner_type"] not in ("user", "group"):
-        config["owner_type"] = "user"
     save_config()
     return safe_config()
 

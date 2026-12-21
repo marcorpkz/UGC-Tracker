@@ -20,8 +20,13 @@ const STR = {
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
     col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita ▾",
     feed_title:"Vendas recentes",export:"Exportar CSV",connect_title:"Conectar conta Roblox",
-    connect_do:"Conectar",cancel:"Cancelar",settings_title:"Configurações",source:"Origem das vendas",
-    owner_user:"Minha conta",owner_group:"Grupo",group_id:"ID do grupo",
+    connect_do:"Conectar",cancel:"Cancelar",settings_title:"Configurações",
+    sources_label:"Fontes de vendas",add_source:"+ Adicionar fonte",add_source_title:"Adicionar fonte",
+    continue_btn:"Continuar",back:"Voltar",add_btn:"Adicionar",
+    pick_sources:"Escolha o que rastrear com esta conta:",
+    src_all:"Todas as fontes",src_all_sub:"somadas",src_personal:"conta pessoal",
+    src_group:"grupo",src_added:"já adicionada",src_owner:"dono",src_remove:"Remover",
+    src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
     save:"Salvar",kpi_balance:"Saldo (Robux)",kpi_pending:"A liberar",kpi_revenue:"Receita (Robux)",
@@ -49,8 +54,14 @@ const STR = {
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
     col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue ▾",feed_title:"Recent sales",
     export:"Export CSV",connect_title:"Connect Roblox account",connect_do:"Connect",cancel:"Cancel",
-    settings_title:"Settings",source:"Sales source",owner_user:"My account",owner_group:"Group",
-    group_id:"Group ID",interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
+    settings_title:"Settings",
+    sources_label:"Sales sources",add_source:"+ Add source",add_source_title:"Add source",
+    continue_btn:"Continue",back:"Back",add_btn:"Add",
+    pick_sources:"Choose what to track with this account:",
+    src_all:"All sources",src_all_sub:"combined",src_personal:"personal account",
+    src_group:"group",src_added:"already added",src_owner:"owner",src_remove:"Remove",
+    src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
+    interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",theme:"Theme",language:"Language",disconnect:"Disconnect",
     save:"Save",kpi_balance:"Balance (Robux)",kpi_pending:"Pending",kpi_revenue:"Revenue (Robux)",
     kpi_sales:"Sales",kpi_items:"Items sold",funds_note:"available balance",
@@ -432,7 +443,7 @@ function applyDashboard(d){
   renderTable(d.top); renderFeed(d.feed);
   renderLegend(); buildChart();
   setStatus(t("updated_at",{t:t("now")}));
-  setAccount(true, d.user);
+  renderSourceChip();
   hideLoading();
 }
 
@@ -482,16 +493,60 @@ function notifySales(sales){
 function showDisconnected(){
   renderKpis(null); renderHighlights(null); renderMetrics(null);
   renderTable([]); renderFeed([]);
-  setStatus(t("connect_prompt")); setAccount(false);
+  setStatus(t("connect_prompt")); renderSourceChip();
   if(chartObj){ chartObj.destroy(); chartObj=null; }
   hideLoading();
 }
 
-function setAccount(on, user){
-  const chip=$("#accountChip");
-  chip.classList.toggle("on", !!on);
-  $("#accountText").textContent = on&&user
-    ? t("connected_as",{n:user.display||user.name}) : t("not_connected");
+/* ---- seletor de fonte (cabeçalho) ---- */
+function activeSourceLabel(){
+  const srcs=(cfg&&cfg.sources)||[];
+  if(!srcs.length) return t("not_connected");
+  if(cfg.active_source==="all") return srcs.length>1 ? t("src_all") : srcs[0].label;
+  const s=srcs.find(x=>x.key===cfg.active_source);
+  return s ? s.label : t("src_all");
+}
+function renderSourceChip(){
+  const chip=$("#sourceChip"); if(!chip) return;
+  const has=!!(cfg && cfg.sources && cfg.sources.length);
+  chip.classList.toggle("on", has);
+  $("#sourceText").textContent=activeSourceLabel();
+  const car=chip.querySelector(".caret"); if(car) car.style.display=has?"":"none";
+}
+function renderSourceMenu(){
+  const box=$("#sourceMenu"); if(!box) return; box.innerHTML="";
+  const srcs=(cfg&&cfg.sources)||[];
+  const mk=(key,main,sub,active,err)=>{
+    const it=el("button","sm-item"+(active?" active":""));
+    it.innerHTML=`<span class="sm-main">${main}</span>`
+      +(sub?`<span class="sm-sub">${sub}</span>`:"")
+      +(err?`<span class="sm-err" title="!">!</span>`:"")
+      +(active?`<span class="sm-check">✓</span>`:"");
+    it.onclick=()=>selectSource(key);
+    box.appendChild(it);
+  };
+  if(srcs.length>1) mk("all", t("src_all"), t("src_all_sub"), cfg.active_source==="all", false);
+  srcs.forEach(s=>mk(s.key, s.label,
+    s.owner_type==="group"?t("src_group"):t("src_personal"),
+    cfg.active_source===s.key, s.error));
+  box.appendChild(el("div","sm-div"));
+  const add=el("button","sm-item sm-add",`<span class="sm-main">${t("add_source")}</span>`);
+  add.onclick=()=>{ closeSourceMenu(); openSourceModal(); };
+  box.appendChild(add);
+}
+function openSourceMenu(){ renderSourceMenu(); $("#sourceMenu").classList.remove("hidden"); }
+function closeSourceMenu(){ const m=$("#sourceMenu"); if(m) m.classList.add("hidden"); }
+function toggleSourceMenu(){
+  if(!cfg || !cfg.sources || !cfg.sources.length){ openSourceModal(); return; }
+  const m=$("#sourceMenu");
+  m.classList.contains("hidden") ? openSourceMenu() : closeSourceMenu();
+}
+async function selectSource(key){
+  closeSourceMenu();
+  if(!cfg || key===cfg.active_source) return;
+  await api("set_active", key);
+  cfg.active_source=key; renderSourceChip();
+  loadDashboard(false, false);   // troca instantânea (cache); busca se for nova
 }
 
 /* ============================== modais ================================== */
@@ -553,45 +608,116 @@ function closeDetail(){
   if(detailChart){ detailChart.destroy(); detailChart=null; }
 }
 
-function openConnect(){ $("#cookieInput").value=""; $("#connectErr").classList.add("hidden");
-  openModal("#connectModal"); }
-
-async function doConnect(){
+/* ---- adicionar fonte ---- */
+let srcCookie=null;
+function openSourceModal(){
+  srcCookie=null;
+  $("#cookieInput").value="";
+  $("#connectErr").classList.add("hidden");
+  $("#srcErr2").classList.add("hidden");
+  $("#srcStep2").classList.add("hidden");
+  $("#srcStep1").classList.remove("hidden");
+  openModal("#sourceModal");
+}
+async function srcNext(){
   const ck=$("#cookieInput").value.trim();
   const err=$("#connectErr");
   if(!ck){ err.textContent=t("err_cookie"); err.classList.remove("hidden"); return; }
   err.classList.add("hidden");
-  const res=await api("connect", ck);
-  if(res.error){ err.textContent=t("err_"+(res.error==="cookie"?"cookie":"network"));
-    err.classList.remove("hidden"); return; }
-  closeModal("#connectModal");
+  const btn=$("#srcNext"); btn.disabled=true;
+  const p=await api("source_preview", ck);
+  btn.disabled=false;
+  if(!p || p.error){
+    err.textContent=t("err_"+(p&&p.error==="cookie"?"cookie":"network"));
+    err.classList.remove("hidden"); return;
+  }
+  srcCookie=ck;
+  renderPicks(p);
+  $("#srcStep1").classList.add("hidden");
+  $("#srcStep2").classList.remove("hidden");
+}
+function renderPicks(p){
+  const box=$("#srcPicks"); box.innerHTML="";
+  const esc=s=>String(s||"").replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const row=(otype,oid,title,sub,added,checked)=>{
+    const lab=el("label","pick"+(added?" added":""));
+    lab.innerHTML=`<input type="checkbox" ${added?"disabled":""} ${checked&&!added?"checked":""}`
+      +` data-otype="${otype}" data-oid="${esc(oid)}">`
+      +`<span class="pk-main">${esc(title)}</span>`
+      +`<span class="pk-sub">${sub}${added?" · "+t("src_added"):""}</span>`;
+    box.appendChild(lab);
+  };
+  const u=p.user||{};
+  row("user", u.id, u.display||u.name||("#"+u.id), t("src_personal"), p.userAdded, !p.userAdded);
+  (p.groups||[]).forEach(g=>{
+    const sub=t("src_group")+(g.isOwner?" · "+t("src_owner"):"");
+    row("group", g.id, g.name, sub, g.added, false);
+  });
+}
+async function srcAdd(){
+  if(!srcCookie) return;
+  const picks=[];
+  $("#srcPicks").querySelectorAll("input[type=checkbox]:checked").forEach(cb=>{
+    if(!cb.disabled) picks.push({owner_type:cb.dataset.otype, owner_id:cb.dataset.oid});
+  });
+  const err=$("#srcErr2");
+  if(!picks.length){ err.textContent=t("src_none_picked"); err.classList.remove("hidden"); return; }
+  err.classList.add("hidden");
+  const btn=$("#srcAdd"); btn.disabled=true;
+  const res=await api("add_sources", srcCookie, picks);
+  btn.disabled=false;
+  if(!res || res.error){
+    err.textContent=t("err_"+(res&&res.error==="cookie"?"cookie":"network"));
+    err.classList.remove("hidden"); return;
+  }
+  closeModal("#sourceModal");
+  const wasFirst = !(cfg && cfg.sources && cfg.sources.length);
   cfg=await api("boot"); applyLang(cfg.language); applyTheme(cfg.theme);
-  period="30d"; setActivePeriod(); syncDateRange();
+  renderSourceChip();
+  if(!$("#settingsModal").classList.contains("hidden")) renderSourceList();
+  if(wasFirst){ period="30d"; setActivePeriod(); syncDateRange(); }
   showLoading(); loadDashboard(); scheduleAuto();
 }
 
 function openSettings(){
-  $("#groupInput").value=cfg.group_id||"";
   $("#intervalInput").value=cfg.interval||5;
   $("#autoRefresh").checked=!!cfg.auto_refresh;
   $("#soundToggle").checked=!!cfg.sound;
   $("#toastToggle").checked=!!cfg.toast;
-  setSeg("#ownerSeg","owner",cfg.owner_type);
   setSeg("#langSeg","lang",cfg.language);
   renderThemeGrid(cfg.theme);
-  $("#groupField").classList.toggle("hidden", cfg.owner_type!=="group");
+  renderSourceList();
   openModal("#settingsModal");
 }
+function renderSourceList(){
+  const box=$("#sourceList"); if(!box) return; box.innerHTML="";
+  const srcs=(cfg&&cfg.sources)||[];
+  if(!srcs.length){ box.innerHTML=`<div class="src-empty">${t("src_empty")}</div>`; return; }
+  const esc=s=>String(s||"").replace(/"/g,"&quot;");
+  srcs.forEach(s=>{
+    const sub=s.owner_type==="group"?t("src_group"):t("src_personal");
+    const dot=s.error?"err":(s.connected?"on":"");
+    const row=el("div","src-row");
+    row.innerHTML=
+      `<span class="src-dot ${dot}"></span>`
+      +`<input class="src-label" value="${esc(s.label)}" data-key="${s.key}" maxlength="40">`
+      +`<span class="src-sub">${sub}</span>`
+      +`<button class="src-del" data-key="${s.key}" title="${t("src_remove")}">✕</button>`;
+    box.appendChild(row);
+  });
+}
 async function saveSettings(){
-  const owner=$("#ownerSeg .active")?.dataset.owner||"user";
   const lang=$("#langSeg .active")?.dataset.lang||"pt";
   const theme=$("#themeGrid .active")?.dataset.theme||"green";
-  const patch={owner_type:owner, group_id:$("#groupInput").value.trim(),
-    interval:parseInt($("#intervalInput").value)||5, auto_refresh:$("#autoRefresh").checked,
-    sound:$("#soundToggle").checked, toast:$("#toastToggle").checked, language:lang, theme:theme};
+  const labels=[...document.querySelectorAll("#sourceList .src-label")]
+    .map(i=>({key:i.dataset.key, label:i.value.trim()})).filter(x=>x.label);
+  if(labels.length) await api("rename_sources", labels);
+  const patch={interval:parseInt($("#intervalInput").value)||5,
+    auto_refresh:$("#autoRefresh").checked, sound:$("#soundToggle").checked,
+    toast:$("#toastToggle").checked, language:lang, theme:theme};
   cfg=await api("save_settings", patch);
-  applyLang(cfg.language); applyTheme(cfg.theme);
-  closeModal("#settingsModal"); loadDashboard(); scheduleAuto();
+  applyLang(cfg.language); applyTheme(cfg.theme); renderSourceChip();
+  closeModal("#settingsModal"); loadDashboard(false,false); scheduleAuto();
 }
 
 function setSeg(sel, attr, val){
@@ -654,17 +780,25 @@ function wire(){
     if(chartFull) buildChart();
   });
   $("#refreshBtn").onclick=()=>loadDashboard(false);
-  $("#accountChip").onclick=()=>{ cfg&&cfg.connected?openSettings():openConnect(); };
+  $("#sourceChip").onclick=(e)=>{ e.stopPropagation(); toggleSourceMenu(); };
+  document.addEventListener("click",(e)=>{ if(!e.target.closest(".source-picker")) closeSourceMenu(); });
   $("#settingsBtn").onclick=openSettings;
-  $("#connectGo").onclick=doConnect;
-  $("#connectCancel").onclick=()=>closeModal("#connectModal");
+  $("#addSourceBtn").onclick=openSourceModal;
+  $("#srcNext").onclick=srcNext;
+  $("#srcCancel").onclick=()=>closeModal("#sourceModal");
+  $("#srcBack").onclick=()=>{ $("#srcStep2").classList.add("hidden");
+    $("#srcStep1").classList.remove("hidden"); $("#srcErr2").classList.add("hidden"); };
+  $("#srcAdd").onclick=srcAdd;
+  $("#sourceList").addEventListener("click",async(e)=>{
+    const d=e.target.closest(".src-del"); if(!d) return;
+    await api("remove_source", d.dataset.key);
+    cfg=await api("boot"); renderSourceChip(); renderSourceList(); loadDashboard(false,false);
+  });
   $("#settingsCancel").onclick=()=>{ applyTheme(cfg.theme); closeModal("#settingsModal"); };
   $("#settingsSave").onclick=saveSettings;
   $("#disconnectBtn").onclick=async()=>{ await api("disconnect");
-    cfg=await api("boot"); applyTheme(cfg.theme); closeModal("#settingsModal"); showDisconnected(); scheduleAuto(); };
-  $("#ownerSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b)return;
-    setSeg("#ownerSeg","owner",b.dataset.owner);
-    $("#groupField").classList.toggle("hidden", b.dataset.owner!=="group"); });
+    cfg=await api("boot"); applyTheme(cfg.theme); closeModal("#settingsModal");
+    renderSourceChip(); showDisconnected(); scheduleAuto(); };
   $("#langSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b)return;
     setSeg("#langSeg","lang",b.dataset.lang); });
   $("#exportBtn").onclick=async()=>{
@@ -721,16 +855,26 @@ document.addEventListener("DOMContentLoaded", ()=>{
 });
 
 /* ============================ mock (preview) ============================= */
+const MOCK_SOURCES=[
+  {key:"group:454",label:"Grupo 45s",owner_type:"group",owner_id:"454",connected:true,user:null},
+  {key:"user:1",label:"desnorte",owner_type:"user",owner_id:"1",connected:true,
+   user:{id:1,name:"desnorte",display:"desnorte"}}];
+function mockCfg(extra){
+  return {language:"pt",theme:"green",auto_refresh:true,interval:5,sound:true,toast:true,
+    webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
+    active_source:"all",sources:MOCK_SOURCES,user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
+}
 function mock(method, args){
-  if(method==="boot"||method==="get_settings")
-    return {language:"pt",theme:"green",owner_type:"group",group_id:"454",auto_refresh:true,interval:5,
-      sound:true,toast:true,webhook_url:"",connected:true,version:"2.0.0",
-      user:{id:1,name:"desnorte",display:"45s"}};
-  if(method==="save_settings")
-    return {language:"pt",theme:"green",owner_type:"group",group_id:"454",auto_refresh:true,interval:5,
-      sound:true,toast:true,webhook_url:"",connected:true,version:"2.0.0",
-      user:{id:1,name:"desnorte",display:"45s"}, ...(args[0]||{})};
-  if(method==="connect") return {ok:true,user:{id:1,display:"45s"}};
+  if(method==="boot"||method==="get_settings") return mockCfg();
+  if(method==="save_settings") return mockCfg(args[0]||{});
+  if(method==="set_active") return {ok:true,active:args[0]};
+  if(method==="source_preview") return {ok:true,user:{id:1,name:"desnorte",display:"desnorte"},
+    userKey:"user:1",userAdded:true,
+    groups:[{id:"454",name:"45s",isOwner:true,key:"group:454",added:true},
+            {id:"999",name:"Outro Grupo",isOwner:false,key:"group:999",added:false}]};
+  if(method==="add_sources") return {ok:true,added:1,sources:MOCK_SOURCES};
+  if(method==="remove_source") return {ok:true,removed:1,active:"all",sources:MOCK_SOURCES};
+  if(method==="rename_sources") return {ok:true,sources:MOCK_SOURCES};
   if(method==="disconnect") return {ok:true};
   if(method==="check_update") return null;
   if(method==="export_csv") return {ok:true,csv:"id,item,robux\n1,Teste,100\n"};

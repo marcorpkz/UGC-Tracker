@@ -26,8 +26,20 @@ class Api:
     def boot(self):
         return core.safe_config()
 
-    def connect(self, cookie):
-        return core.connect(cookie)
+    def source_preview(self, cookie):
+        return core.source_preview(cookie)
+
+    def add_sources(self, cookie, picks):
+        return core.add_sources(cookie, picks)
+
+    def remove_source(self, key):
+        return core.remove_source(key)
+
+    def rename_sources(self, items):
+        return core.rename_sources(items)
+
+    def set_active(self, key):
+        return core.set_active(key)
 
     def disconnect(self):
         return core.disconnect()
