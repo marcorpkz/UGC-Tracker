@@ -26,6 +26,18 @@ const STR = {
     pick_sources:"Escolha o que rastrear com esta conta:",
     src_all:"Todas as fontes",src_all_sub:"somadas",src_personal:"conta pessoal",
     src_group:"grupo",src_added:"já adicionada",src_owner:"dono",src_remove:"Remover",
+    src_color:"Clique pra mudar a cor",
+    src_reconnect:"Reconectar (atualizar cookie)",
+    reconnect_title:"Reconectar fonte",
+    reconnect_help:"Cole um cookie novo pra <b>{n}</b>. Útil quando o cookie expira ou você troca de conta.",
+    reconnect_btn:"Reconectar",
+    err_mismatch:"Esse cookie é de outra conta/grupo — use o cookie certo pra essa fonte.",
+    split_title:"Divisão por fonte",
+    src_up:"Subir",src_down:"Descer",
+    src_default:"Padrão",src_default_tip:"Abrir nesta fonte ao iniciar",
+    compare_sources:"Comparar fontes",compare_title:"Comparar fontes",
+    compare_help:"Lado a lado, no período selecionado.",
+    compare_need2:"Adicione 2+ fontes pra comparar.",
     src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
@@ -60,6 +72,18 @@ const STR = {
     pick_sources:"Choose what to track with this account:",
     src_all:"All sources",src_all_sub:"combined",src_personal:"personal account",
     src_group:"group",src_added:"already added",src_owner:"owner",src_remove:"Remove",
+    src_color:"Click to change color",
+    src_reconnect:"Reconnect (update cookie)",
+    reconnect_title:"Reconnect source",
+    reconnect_help:"Paste a fresh cookie for <b>{n}</b>. Handy when the cookie expires or you switch accounts.",
+    reconnect_btn:"Reconnect",
+    err_mismatch:"This cookie is for a different account/group — use the right cookie for this source.",
+    split_title:"Split by source",
+    src_up:"Move up",src_down:"Move down",
+    src_default:"Default",src_default_tip:"Open this source on startup",
+    compare_sources:"Compare sources",compare_title:"Compare sources",
+    compare_help:"Side by side, for the selected period.",
+    compare_need2:"Add 2+ sources to compare.",
     src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",theme:"Theme",language:"Language",disconnect:"Disconnect",
@@ -440,11 +464,65 @@ function showLoading(){
 function applyDashboard(d){
   lastData=d; chartFull=d.chart; hiddenSeries=new Set();
   renderKpis(d.kpis); renderHighlights(d.highlights); renderMetrics(d.metrics);
+  renderSourcesSplit(d.sourcesSplit);
   renderTable(d.top); renderFeed(d.feed);
   renderLegend(); buildChart();
   setStatus(t("updated_at",{t:t("now")}));
   renderSourceChip();
   hideLoading();
+}
+function renderSourcesSplit(split){
+  const box=$("#sourcesSplit"); if(!box) return;
+  if(!split || split.length<2){ box.classList.add("hidden"); box.innerHTML=""; return; }
+  const esc=s=>String(s||"").replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const bar=split.map(s=>`<i style="width:${s.pct}%;background:${s.color||'var(--accent)'}"`
+    +` title="${esc(s.label)} · ${s.pct}%"></i>`).join("");
+  const leg=split.map(s=>`<button class="split-leg" data-key="${s.key}">`
+    +`<span class="sl-dot" style="background:${s.color||'var(--accent)'}"></span>`
+    +`<span class="sl-name">${esc(s.label)}</span>`
+    +`<span class="sl-val">${fmt(s.revenue)} · ${s.pct}%</span></button>`).join("");
+  box.innerHTML=`<div class="split-head">${t("split_title")}</div>`
+    +`<div class="split-bar">${bar}</div><div class="split-legend">${leg}</div>`;
+  box.classList.remove("hidden");
+}
+async function openCompare(){
+  const box=$("#compareBody");
+  if(box) box.innerHTML=`<div class="src-empty">${t("loading")}</div>`;
+  openModal("#compareModal");
+  const custom = period==="custom";
+  const data=await api("compare_sources", custom?"custom":period,
+                       custom?customStart:null, custom?customEnd:null);
+  renderCompare(data);
+}
+function renderCompare(data){
+  const box=$("#compareBody"); if(!box) return;
+  const srcs=(data&&data.sources)||[];
+  if(srcs.length<2){ box.innerHTML=`<div class="src-empty">${t("compare_need2")}</div>`; return; }
+  const esc=s=>String(s||"").replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const rows=[
+    {k:"revenue",label:t("kpi_revenue"),rbx:true,lead:true},
+    {k:"sales",label:t("kpi_sales"),lead:true},
+    {k:"items",label:t("kpi_items"),lead:true},
+    {k:"avg",label:t("m_ticket"),rbx:true,lead:true},
+    {k:"balance",label:t("kpi_balance"),rbx:true,lead:false},
+    {k:"pending",label:t("kpi_pending"),rbx:true,lead:false},
+  ];
+  const head=`<tr><th class="cmp-corner"></th>`
+    +srcs.map(s=>`<th><span class="cmp-h">${srcAvatar(s,true)}`
+      +`<span class="cmp-hn">${esc(s.label)}</span></span></th>`).join("")+`</tr>`;
+  const body=rows.map(m=>{
+    const vals=srcs.map(s=>s[m.k]);
+    const max=m.lead?Math.max(...vals.map(v=>(v==null?-Infinity:v))):null;
+    const tds=srcs.map((s,i)=>{
+      const v=vals[i];
+      const lead=m.lead && v!=null && v===max && max>0 && srcs.length>1;
+      const txt=v==null?"—":(m.rbx?RBX+fmt(v):fmt(v));
+      return `<td class="${lead?"cmp-lead":""}">${txt}</td>`;
+    }).join("");
+    return `<tr><th class="cmp-mt">${m.label}</th>${tds}</tr>`;
+  }).join("");
+  box.innerHTML=`<div class="cmp-wrap"><table class="cmp-table">`
+    +`<thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
 
 async function loadDashboard(alert=false, refetch=true){
@@ -506,31 +584,66 @@ function activeSourceLabel(){
   const s=srcs.find(x=>x.key===cfg.active_source);
   return s ? s.label : t("src_all");
 }
+function srcAvatar(s, sm){
+  const color=(s&&s.color)||"#646A72";
+  const ini=((((s&&(s.name||s.label))||"?").trim())[0]||"?").toUpperCase();
+  const img=(s&&s.icon)?`<img src="${s.icon}" alt="" onerror="this.remove()">`:"";
+  return `<span class="src-av${sm?" sm":""}" style="--sc:${color}">`
+    +`<span class="src-ini" style="background:${color}">${ini}</span>${img}</span>`;
+}
+function colorCluster(srcs, cls){
+  return `<span class="src-cluster ${cls||""}">`
+    +srcs.slice(0,3).map(x=>`<i style="background:${x.color||'var(--accent)'}"></i>`).join("")
+    +`</span>`;
+}
+function chipLeadSource(){
+  const srcs=(cfg&&cfg.sources)||[];
+  if(!srcs.length) return null;
+  if(cfg.active_source!=="all") return srcs.find(x=>x.key===cfg.active_source)||null;
+  return srcs.length===1 ? srcs[0] : null;
+}
 function renderSourceChip(){
   const chip=$("#sourceChip"); if(!chip) return;
-  const has=!!(cfg && cfg.sources && cfg.sources.length);
+  const srcs=(cfg&&cfg.sources)||[];
+  const has=!!srcs.length;
   chip.classList.toggle("on", has);
   $("#sourceText").textContent=activeSourceLabel();
   const car=chip.querySelector(".caret"); if(car) car.style.display=has?"":"none";
+  const lead=$("#sourceLead");
+  if(lead){
+    const s=chipLeadSource();
+    lead.innerHTML = s ? srcAvatar(s, true)
+      : has ? colorCluster(srcs) : '<span class="dot"></span>';
+  }
 }
 function renderSourceMenu(){
   const box=$("#sourceMenu"); if(!box) return; box.innerHTML="";
   const srcs=(cfg&&cfg.sources)||[];
-  const mk=(key,main,sub,active,err)=>{
+  const mk=(lead,main,sub,active,err,onclick)=>{
     const it=el("button","sm-item"+(active?" active":""));
-    it.innerHTML=`<span class="sm-main">${main}</span>`
+    it.innerHTML=lead
+      +`<span class="sm-main">${main}</span>`
       +(sub?`<span class="sm-sub">${sub}</span>`:"")
       +(err?`<span class="sm-err" title="!">!</span>`:"")
       +(active?`<span class="sm-check">✓</span>`:"");
-    it.onclick=()=>selectSource(key);
+    it.onclick=onclick;
     box.appendChild(it);
   };
-  if(srcs.length>1) mk("all", t("src_all"), t("src_all_sub"), cfg.active_source==="all", false);
-  srcs.forEach(s=>mk(s.key, s.label,
+  if(srcs.length>1)
+    mk(colorCluster(srcs,"sm-lead"), t("src_all"), t("src_all_sub"),
+       cfg.active_source==="all", false, ()=>selectSource("all"));
+  srcs.forEach(s=>mk(srcAvatar(s,true), s.label,
     s.owner_type==="group"?t("src_group"):t("src_personal"),
-    cfg.active_source===s.key, s.error));
+    cfg.active_source===s.key, s.error, ()=>selectSource(s.key)));
   box.appendChild(el("div","sm-div"));
-  const add=el("button","sm-item sm-add",`<span class="sm-main">${t("add_source")}</span>`);
+  if(srcs.length>1){
+    const cmp=el("button","sm-item sm-add",
+      `<span class="sm-add-ico">⇄</span><span class="sm-main">${t("compare_sources")}</span>`);
+    cmp.onclick=()=>{ closeSourceMenu(); openCompare(); };
+    box.appendChild(cmp);
+  }
+  const add=el("button","sm-item sm-add",
+    `<span class="sm-add-ico">＋</span><span class="sm-main">${t("add_source")}</span>`);
   add.onclick=()=>{ closeSourceMenu(); openSourceModal(); };
   box.appendChild(add);
 }
@@ -609,15 +722,26 @@ function closeDetail(){
 }
 
 /* ---- adicionar fonte ---- */
-let srcCookie=null;
+let srcCookie=null, srcReconnectKey=null;
 function openSourceModal(){
-  srcCookie=null;
+  srcCookie=null; srcReconnectKey=null;
   $("#cookieInput").value="";
   $("#connectErr").classList.add("hidden");
   $("#srcErr2").classList.add("hidden");
   $("#srcStep2").classList.add("hidden");
   $("#srcStep1").classList.remove("hidden");
+  $("#sourceModalTitle").innerHTML=t("add_source_title");
+  $("#connectHelp").innerHTML=t("connect_help");
+  $("#srcNext").textContent=t("continue_btn");
   openModal("#sourceModal");
+}
+function openReconnect(key){
+  openSourceModal();
+  srcReconnectKey=key;
+  const s=((cfg&&cfg.sources)||[]).find(x=>x.key===key);
+  $("#sourceModalTitle").innerHTML=t("reconnect_title");
+  $("#connectHelp").innerHTML=t("reconnect_help",{n:(s&&s.label)||""});
+  $("#srcNext").textContent=t("reconnect_btn");
 }
 async function srcNext(){
   const ck=$("#cookieInput").value.trim();
@@ -625,6 +749,20 @@ async function srcNext(){
   if(!ck){ err.textContent=t("err_cookie"); err.classList.remove("hidden"); return; }
   err.classList.add("hidden");
   const btn=$("#srcNext"); btn.disabled=true;
+  if(srcReconnectKey){                       // modo reconectar: sem passo 2
+    const r=await api("reconnect_source", srcReconnectKey, ck);
+    btn.disabled=false;
+    if(!r || r.error){
+      err.textContent = r&&r.error==="mismatch" ? t("err_mismatch")
+        : t("err_"+(r&&r.error==="cookie"?"cookie":"network"));
+      err.classList.remove("hidden"); return;
+    }
+    closeModal("#sourceModal");
+    cfg=await api("boot"); renderSourceChip();
+    if(!$("#settingsModal").classList.contains("hidden")) renderSourceList();
+    showLoading(); loadDashboard();
+    return;
+  }
   const p=await api("source_preview", ck);
   btn.disabled=false;
   if(!p || p.error){
@@ -643,6 +781,7 @@ function renderPicks(p){
     const lab=el("label","pick"+(added?" added":""));
     lab.innerHTML=`<input type="checkbox" ${added?"disabled":""} ${checked&&!added?"checked":""}`
       +` data-otype="${otype}" data-oid="${esc(oid)}">`
+      +srcAvatar({name:title}, true)
       +`<span class="pk-main">${esc(title)}</span>`
       +`<span class="pk-sub">${sub}${added?" · "+t("src_added"):""}</span>`;
     box.appendChild(lab);
@@ -694,16 +833,31 @@ function renderSourceList(){
   const srcs=(cfg&&cfg.sources)||[];
   if(!srcs.length){ box.innerHTML=`<div class="src-empty">${t("src_empty")}</div>`; return; }
   const esc=s=>String(s||"").replace(/"/g,"&quot;");
-  srcs.forEach(s=>{
+  const def=(cfg&&cfg.default_source)||"";
+  srcs.forEach((s,i)=>{
     const sub=s.owner_type==="group"?t("src_group"):t("src_personal");
     const dot=s.error?"err":(s.connected?"on":"");
-    const row=el("div","src-row");
-    row.innerHTML=
-      `<span class="src-dot ${dot}"></span>`
+    const isDef=def===s.key;
+    const card=el("div","src-card");
+    card.innerHTML=
+      `<div class="src-top">`
+      +`<span class="src-ord">`
+      +`<button class="src-up" data-key="${s.key}" title="${t("src_up")}"${i===0?" disabled":""}>▲</button>`
+      +`<button class="src-down" data-key="${s.key}" title="${t("src_down")}"${i===srcs.length-1?" disabled":""}>▼</button>`
+      +`</span>`
+      +srcAvatar(s)
       +`<input class="src-label" value="${esc(s.label)}" data-key="${s.key}" maxlength="40">`
-      +`<span class="src-sub">${sub}</span>`
-      +`<button class="src-del" data-key="${s.key}" title="${t("src_remove")}">✕</button>`;
-    box.appendChild(row);
+      +`<button class="src-recon${s.error?" err":""}" data-key="${s.key}" title="${t("src_reconnect")}">↻</button>`
+      +`<button class="src-del" data-key="${s.key}" title="${t("src_remove")}">✕</button>`
+      +`</div>`
+      +`<div class="src-bot">`
+      +`<span class="src-dot ${dot}"></span><span class="src-sub">${sub}</span>`
+      +`<span class="src-gap"></span>`
+      +`<button class="src-color" data-key="${s.key}" style="background:${s.color||'#646A72'}" title="${t("src_color")}"></button>`
+      +`<button class="src-star${isDef?" on":""}" data-key="${s.key}" title="${t("src_default_tip")}">`
+      +`${isDef?"★":"☆"} ${t("src_default")}</button>`
+      +`</div>`;
+    box.appendChild(card);
   });
 }
 async function saveSettings(){
@@ -781,6 +935,9 @@ function wire(){
   });
   $("#refreshBtn").onclick=()=>loadDashboard(false);
   $("#sourceChip").onclick=(e)=>{ e.stopPropagation(); toggleSourceMenu(); };
+  $("#sourcesSplit").addEventListener("click",(e)=>{
+    const b=e.target.closest(".split-leg"); if(b) selectSource(b.dataset.key);
+  });
   document.addEventListener("click",(e)=>{ if(!e.target.closest(".source-picker")) closeSourceMenu(); });
   $("#settingsBtn").onclick=openSettings;
   $("#addSourceBtn").onclick=openSourceModal;
@@ -789,7 +946,39 @@ function wire(){
   $("#srcBack").onclick=()=>{ $("#srcStep2").classList.add("hidden");
     $("#srcStep1").classList.remove("hidden"); $("#srcErr2").classList.add("hidden"); };
   $("#srcAdd").onclick=srcAdd;
+  $("#compareClose").onclick=()=>closeModal("#compareModal");
   $("#sourceList").addEventListener("click",async(e)=>{
+    const col=e.target.closest(".src-color");
+    if(col){                                   // cicla a cor da fonte na paleta
+      const pal=(cfg&&cfg.source_colors)||[];
+      const s=((cfg&&cfg.sources)||[]).find(x=>x.key===col.dataset.key);
+      if(s&&pal.length){
+        const next=pal[(pal.indexOf(s.color)+1)%pal.length];
+        const r=await api("set_source_color", col.dataset.key, next);
+        if(r&&r.sources){ cfg.sources=r.sources; renderSourceList(); renderSourceChip(); }
+      }
+      return;
+    }
+    const rc=e.target.closest(".src-recon");
+    if(rc){ openReconnect(rc.dataset.key); return; }
+    const mv=e.target.closest(".src-up,.src-down");
+    if(mv){                                      // reordena pra cima/baixo
+      const keys=((cfg&&cfg.sources)||[]).map(x=>x.key);
+      const i=keys.indexOf(mv.dataset.key);
+      const j=mv.classList.contains("src-up")?i-1:i+1;
+      if(i<0||j<0||j>=keys.length) return;
+      keys.splice(j,0,keys.splice(i,1)[0]);
+      const r=await api("reorder_sources", keys);
+      if(r&&r.sources){ cfg.sources=r.sources; renderSourceList(); renderSourceChip(); loadDashboard(false,false); }
+      return;
+    }
+    const st=e.target.closest(".src-star");
+    if(st){                                      // marca/desmarca fonte padrão
+      const key=(cfg&&cfg.default_source)===st.dataset.key?"":st.dataset.key;
+      const r=await api("set_default_source", key);
+      if(r&&r.ok){ cfg.default_source=r.default_source; renderSourceList(); }
+      return;
+    }
     const d=e.target.closest(".src-del"); if(!d) return;
     await api("remove_source", d.dataset.key);
     cfg=await api("boot"); renderSourceChip(); renderSourceList(); loadDashboard(false,false);
@@ -855,14 +1044,17 @@ document.addEventListener("DOMContentLoaded", ()=>{
 });
 
 /* ============================ mock (preview) ============================= */
+const MOCK_COLORS=["#2FC896","#4FA9F0","#B57BF0","#F070A8","#E0A83D","#2FD0C8","#E0574F","#6E8BFF"];
 const MOCK_SOURCES=[
-  {key:"group:454",label:"Grupo 45s",owner_type:"group",owner_id:"454",connected:true,user:null},
-  {key:"user:1",label:"desnorte",owner_type:"user",owner_id:"1",connected:true,
-   user:{id:1,name:"desnorte",display:"desnorte"}}];
+  {key:"group:454",label:"45s",name:"45s",owner_type:"group",owner_id:"454",
+   color:"#2FC896",icon:null,connected:true,user:null},
+  {key:"user:1",label:"desnorte",name:"desnorte",owner_type:"user",owner_id:"1",
+   color:"#4FA9F0",icon:null,connected:true,user:{id:1,name:"desnorte",display:"desnorte"}}];
 function mockCfg(extra){
   return {language:"pt",theme:"green",auto_refresh:true,interval:5,sound:true,toast:true,
     webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
-    active_source:"all",sources:MOCK_SOURCES,user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
+    active_source:"all",default_source:"",sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
+    user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
 }
 function mock(method, args){
   if(method==="boot"||method==="get_settings") return mockCfg();
@@ -875,6 +1067,21 @@ function mock(method, args){
   if(method==="add_sources") return {ok:true,added:1,sources:MOCK_SOURCES};
   if(method==="remove_source") return {ok:true,removed:1,active:"all",sources:MOCK_SOURCES};
   if(method==="rename_sources") return {ok:true,sources:MOCK_SOURCES};
+  if(method==="set_source_color"){
+    const s=MOCK_SOURCES.find(x=>x.key===args[0]); if(s) s.color=args[1];
+    return {ok:true,sources:MOCK_SOURCES};
+  }
+  if(method==="reconnect_source") return {ok:true,sources:MOCK_SOURCES};
+  if(method==="reorder_sources"){
+    const keys=args[0]||[]; MOCK_SOURCES.sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key));
+    return {ok:true,sources:MOCK_SOURCES};
+  }
+  if(method==="set_default_source") return {ok:true,default_source:args[0]||""};
+  if(method==="compare_sources") return {ok:true,period:args[0],sources:[
+    {key:MOCK_SOURCES[0].key,label:MOCK_SOURCES[0].label,color:MOCK_SOURCES[0].color,icon:null,
+     revenue:7000,sales:102,items:5,avg:69,balance:1800,pending:1600},
+    {key:MOCK_SOURCES[1].key,label:MOCK_SOURCES[1].label,color:MOCK_SOURCES[1].color,icon:null,
+     revenue:3473,sales:51,items:4,avg:68,balance:851,pending:988}]};
   if(method==="disconnect") return {ok:true};
   if(method==="check_update") return null;
   if(method==="export_csv") return {ok:true,csv:"id,item,robux\n1,Teste,100\n"};
@@ -910,11 +1117,17 @@ function mockDash(){
   const feed=[]; for(let i=0;i<24;i++){const n=i%names.length;
     feed.push({item:names[n],assetId:1000+n,created:new Date(Date.now()-i*5e6).toISOString(),
       buyer:"buyer"+(n+1),pending:i<3,amount:90+n*10,thumb:null});}
+  const split=(cfg && cfg.active_source==="all" && MOCK_SOURCES.length>1)
+    ? [{key:MOCK_SOURCES[0].key,label:MOCK_SOURCES[0].label,color:MOCK_SOURCES[0].color,
+        icon:null,sales:102,revenue:7000,pct:67},
+       {key:MOCK_SOURCES[1].key,label:MOCK_SOURCES[1].label,color:MOCK_SOURCES[1].color,
+        icon:null,sales:51,revenue:3473,pct:33}] : [];
   return {connected:true,user:{id:1,display:"45s"},period,updatedAt:new Date().toISOString(),
     kpis:{balance:2651,pending:2588,revenue:10473,sales:153,items:6,dRevenue:52,dSales:143},
     metrics:{avg:68,net:10473,gross:14961,fee:4488,keepPct:70,
       bestDay:{date:dates[days-3],revenue:980,sales:12},
       stale:{count:1,items:[{name:"Black spiky horns cap",assetId:1005,
         lastSale:dates[10]+"T12:00:00Z",days:40,sales:8,revenue:420}]}},
-    highlights:{selling:top[0],grossing:top[4]},top,feed,chart:{dates,series},newSales:[]};
+    highlights:{selling:top[0],grossing:top[4]},top,feed,chart:{dates,series},
+    sourcesSplit:split,newSales:[]};
 }

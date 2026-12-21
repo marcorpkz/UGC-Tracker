@@ -23,7 +23,7 @@
   <div class="topbar-actions">
     <div class="source-picker">
       <button id="sourceChip" class="chip">
-        <span class="dot"></span><span id="sourceText" data-i18n="not_connected">Conectar conta</span>
+        <span id="sourceLead" class="src-lead"><span class="dot"></span></span><span id="sourceText" data-i18n="not_connected">Conectar conta</span>
         <span class="caret">▾</span>
       </button>
       <div id="sourceMenu" class="source-menu hidden"></div>
@@ -56,6 +56,8 @@
   </div>
 
   <section id="kpiRow" class="kpi-row"></section>
+
+  <section id="sourcesSplit" class="sources-split hidden"></section>
 
   <section id="highlightRow" class="highlight-row"></section>
 
@@ -130,10 +132,10 @@
 <!-- MODAL: adicionar fonte (passo 1 cookie, passo 2 escolher conta/grupos) -->
 <div id="sourceModal" class="modal-backdrop hidden">
   <div class="modal">
-    <h3 data-i18n="add_source_title">Adicionar fonte</h3>
+    <h3 id="sourceModalTitle" data-i18n="add_source_title">Adicionar fonte</h3>
 
     <div id="srcStep1">
-      <p class="muted" data-i18n="connect_help">Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.</p>
+      <p id="connectHelp" class="muted" data-i18n="connect_help">Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.</p>
       <div class="warn" data-i18n="connect_warn">⚠ Nunca compartilhe esse cookie com ninguém. Ele dá acesso à sua conta.</div>
       <textarea id="cookieInput" rows="4" placeholder="_|WARNING:-DO-NOT-SHARE-THIS...|_..."></textarea>
       <div id="connectErr" class="form-err hidden"></div>
@@ -151,6 +153,18 @@
         <button id="srcBack" class="ghost-btn" data-i18n="back">Voltar</button>
         <button id="srcAdd" class="btn-accent" data-i18n="add_btn">Adicionar</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: comparar fontes -->
+<div id="compareModal" class="modal-backdrop hidden">
+  <div class="modal modal-wide">
+    <h3 data-i18n="compare_title">Comparar fontes</h3>
+    <p class="muted" data-i18n="compare_help">Lado a lado, no período selecionado.</p>
+    <div id="compareBody" class="compare-body"></div>
+    <div class="modal-actions">
+      <button id="compareClose" class="btn-accent" data-i18n="d_close">Fechar</button>
     </div>
   </div>
 </div>

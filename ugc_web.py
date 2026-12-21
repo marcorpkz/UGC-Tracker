@@ -38,6 +38,21 @@ class Api:
     def rename_sources(self, items):
         return core.rename_sources(items)
 
+    def set_source_color(self, key, color):
+        return core.set_source_color(key, color)
+
+    def reconnect_source(self, key, cookie):
+        return core.reconnect_source(key, cookie)
+
+    def reorder_sources(self, keys):
+        return core.reorder_sources(keys)
+
+    def set_default_source(self, key):
+        return core.set_default_source(key)
+
+    def compare_sources(self, period="30d", start=None, end=None):
+        return core.compare_sources(period, start, end)
+
     def set_active(self, key):
         return core.set_active(key)
 

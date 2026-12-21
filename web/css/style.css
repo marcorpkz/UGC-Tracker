@@ -305,6 +305,47 @@ td.num{text-align:right}
 .sm-err{color:var(--neg); font-weight:800}
 .sm-div{height:1px; background:var(--hairline); margin:5px 4px}
 .sm-add .sm-main{color:var(--accent); font-weight:700}
+.sm-add-ico{width:18px; text-align:center; color:var(--accent); font-weight:800; flex:none}
+
+/* ---- avatar / cor por fonte ---- */
+.src-av{width:22px; height:22px; border-radius:50%; flex:none; position:relative;
+  overflow:hidden; border:2px solid var(--sc,#646A72); background:var(--elev-hi);
+  display:inline-flex; align-items:center; justify-content:center}
+.src-av.sm{width:18px; height:18px}
+.src-av img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+.src-av .src-ini{position:absolute; inset:0; display:flex; align-items:center;
+  justify-content:center; color:#08120E; font-weight:800; font-size:10px}
+.src-lead{display:inline-flex; align-items:center}
+.src-cluster{display:inline-flex; align-items:center; flex:none}
+.src-cluster i{width:11px; height:11px; border-radius:50%; display:block;
+  border:2px solid var(--surface); margin-left:-5px}
+.src-cluster i:first-child{margin-left:0}
+.sm-item .src-av,.sm-item .src-cluster{margin-right:2px}
+.src-color{width:20px; height:20px; border-radius:50%; flex:none; cursor:pointer;
+  border:2px solid var(--hair); padding:0}
+.src-color:hover{border-color:var(--txt2)}
+.src-recon{flex:none; width:24px; height:24px; border-radius:7px; cursor:pointer;
+  border:1px solid var(--hair); background:transparent; color:var(--txt2);
+  font-size:14px; line-height:1; padding:0}
+.src-recon:hover{border-color:var(--accent); color:var(--accent)}
+.src-recon.err{border-color:var(--neg); color:var(--neg)}
+
+/* ---- divisão por fonte (visão Todas) ---- */
+.sources-split{display:flex; flex-direction:column; gap:8px; margin:2px 0 4px}
+.sources-split.hidden{display:none}
+.split-head{font-size:12px; color:var(--txt2); font-weight:600; letter-spacing:.2px}
+.split-bar{display:flex; height:10px; border-radius:6px; overflow:hidden;
+  background:var(--elev); border:1px solid var(--hair)}
+.split-bar i{display:block; height:100%}
+.split-bar i+i{box-shadow:inset 1px 0 0 var(--surface)}
+.split-legend{display:flex; flex-wrap:wrap; gap:6px}
+.split-leg{display:inline-flex; align-items:center; gap:7px; cursor:pointer;
+  background:var(--elev); border:1px solid var(--hair); border-radius:999px;
+  padding:5px 11px; color:var(--txt); font-size:12.5px}
+.split-leg:hover{border-color:var(--txt2)}
+.sl-dot{width:9px; height:9px; border-radius:50%; flex:none}
+.sl-name{font-weight:600}
+.sl-val{color:var(--txt2)}
 
 /* ---- lista de fontes (configurações) ---- */
 .source-list{display:flex; flex-direction:column; gap:7px; margin-top:4px}
@@ -321,6 +362,41 @@ td.num{text-align:right}
   font-size:14px; padding:4px 6px; border-radius:6px; flex:none}
 .src-del:hover{background:rgba(224,87,79,.12); color:var(--neg)}
 .add-source{margin-top:10px}
+
+/* ---- card de fonte (reordenar + padrão) ---- */
+.src-card{background:var(--elev); border:1px solid var(--hair);
+  border-radius:var(--radius-sm); padding:8px 10px;
+  display:flex; flex-direction:column; gap:7px}
+.src-card .src-label{background:var(--elev-hi)}
+.src-top,.src-bot{display:flex; align-items:center; gap:8px}
+.src-gap{flex:1}
+.src-ord{display:flex; flex-direction:column; gap:2px; flex:none}
+.src-up,.src-down{width:20px; height:15px; line-height:1; padding:0; font-size:9px;
+  border:1px solid var(--hair); background:transparent; color:var(--txt2);
+  cursor:pointer; border-radius:5px}
+.src-up:hover,.src-down:hover{border-color:var(--accent); color:var(--accent)}
+.src-up:disabled,.src-down:disabled{opacity:.3; cursor:default}
+.src-star{display:inline-flex; align-items:center; gap:4px; flex:none; cursor:pointer;
+  background:transparent; border:1px solid var(--hair); border-radius:999px;
+  padding:4px 10px; color:var(--txt2); font-size:11px; font-weight:600}
+.src-star:hover{border-color:var(--txt2)}
+.src-star.on{color:var(--accent); border-color:var(--accent); background:rgba(47,200,150,.1)}
+
+/* ---- comparar fontes ---- */
+.modal-wide{max-width:640px; width:92vw}
+.compare-body{margin:10px 0 4px}
+.cmp-wrap{overflow-x:auto}
+.cmp-table{width:100%; border-collapse:collapse; font-size:13px}
+.cmp-table th,.cmp-table td{padding:9px 10px; text-align:right; white-space:nowrap}
+.cmp-table thead th{border-bottom:1px solid var(--hair)}
+.cmp-table .cmp-corner{border:none}
+.cmp-h{display:inline-flex; align-items:center; gap:7px; justify-content:flex-end}
+.cmp-hn{font-weight:700}
+.cmp-mt{text-align:left; color:var(--txt2); font-weight:600}
+.cmp-table tbody tr+tr th,.cmp-table tbody tr+tr td{border-top:1px solid var(--hairline)}
+.cmp-table td{color:var(--txt)}
+.cmp-table .rbx{width:13px; height:13px; margin-right:3px; vertical-align:-2px}
+.cmp-lead{color:var(--accent); font-weight:800}
 
 /* ---- picks (adicionar fonte, passo 2) ---- */
 .src-picks{display:flex; flex-direction:column; gap:8px; margin:6px 0 2px}

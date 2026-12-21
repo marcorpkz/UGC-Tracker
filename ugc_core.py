@@ -17,7 +17,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -44,6 +44,9 @@ GROUP_SUMMARY_URL = "https://economy.roblox.com/v2/groups/{id}/revenue/summary/{
 USER_CURRENCY_URL = "https://economy.roblox.com/v1/user/currency"
 GROUP_CURRENCY_URL = "https://economy.roblox.com/v1/groups/{id}/currency"
 USER_GROUPS_URL = "https://groups.roblox.com/v1/users/{id}/groups/roles"
+GROUP_INFO_URL = "https://groups.roblox.com/v1/groups/{id}"
+GROUP_ICON_URL = "https://thumbnails.roblox.com/v1/groups/icons"
+USER_AVATAR_URL = "https://thumbnails.roblox.com/v1/users/avatar-headshot"
 THUMB_URL = "https://thumbnails.roblox.com/v1/assets"
 ASSET_DETAILS_URL = "https://economy.roblox.com/v2/assets/{id}/details"
 
@@ -128,11 +131,16 @@ def secret_load(blob):
 
 THEMES = ("green", "cyan", "blue", "purple", "pink", "amber")
 
+# Cores atribuídas a cada fonte (seletor, legenda, contribuição). Distintas entre si.
+SOURCE_COLORS = ("#2FC896", "#4FA9F0", "#B57BF0", "#F070A8",
+                 "#E0A83D", "#2FD0C8", "#E0574F", "#6E8BFF")
+
 DEFAULT_CONFIG = {
     "language": "pt",
     "theme": "green",
     "sources": [],            # [{"label","owner_type","owner_id","cookie_enc"}]
     "active_source": "all",   # owner_key ("user:<id>"/"group:<id>") ou "all"
+    "default_source": "",     # fonte aberta ao iniciar ("" = usa a última usada)
     "auto_refresh": True,
     "interval": 5,
     "sound": True,
@@ -368,6 +376,58 @@ def fetch_user_groups(cookie, user_id):
                     "rank": int(role.get("rank", 0) or 0), "isOwner": bool(is_owner)})
     out.sort(key=lambda g: (not g["isOwner"], -g["rank"]))
     return out
+
+
+_group_names = {}     # group_id -> nome (cache)
+_source_icons = {}    # owner_key -> imageUrl do icone/avatar (cache)
+
+
+def fetch_group_name(gid, cookie=""):
+    """Nome real do grupo (endpoint publico). Cacheado p/ não repetir."""
+    gid = str(gid or "").strip()
+    if not gid:
+        return ""
+    if gid in _group_names:
+        return _group_names[gid]
+    try:
+        r = roblox_session(cookie).get(GROUP_INFO_URL.format(id=gid), timeout=15)
+        r.raise_for_status()
+        name = (r.json() or {}).get("name") or ""
+    except (requests.RequestException, ValueError):
+        name = ""
+    if name:
+        _group_names[gid] = name
+    return name
+
+
+def fetch_source_icons(items, cookie=""):
+    """items = [(owner_key, owner_type, owner_id)]. Busca o icone do grupo /
+    avatar da conta (thumbnails). Cacheado por owner_key. Devolve {key: url}."""
+    todo = [(k, ot, str(oid)) for (k, ot, oid) in items if oid and k not in _source_icons]
+    groups = [oid for (k, ot, oid) in todo if ot == "group"]
+    users = [oid for (k, ot, oid) in todo if ot == "user"]
+
+    def grab(url, ids, otype, param):
+        s = roblox_session(cookie)
+        for start in range(0, len(ids), 100):
+            chunk = ids[start:start + 100]
+            try:
+                r = s.get(url, params={param: ",".join(chunk), "size": "150x150",
+                                       "format": "Png", "isCircular": "false"}, timeout=15)
+                r.raise_for_status()
+                rows = r.json().get("data", [])
+            except (requests.RequestException, ValueError):
+                continue
+            for e in rows:
+                tid, src = e.get("targetId"), e.get("imageUrl")
+                if e.get("state") == "Completed" and src and tid:
+                    _source_icons[owner_key(otype, str(tid))] = src
+
+    if groups:
+        grab(GROUP_ICON_URL, groups, "group", "groupIds")
+    if users:
+        grab(USER_AVATAR_URL, users, "user", "userIds")
+    return {k: _source_icons.get(k) for (k, ot, oid) in items}
 
 
 _thumb_urls = {}      # asset_id -> imageUrl (cache em memória)
@@ -763,6 +823,8 @@ def _load_sources():
             "owner_id": str(s.get("owner_id") or "").strip(),
             "cookie_enc": s.get("cookie_enc") or "",
             "cookie": secret_load(s.get("cookie_enc") or ""),
+            "color": s.get("color") or "",
+            "name": "", "icon": None,
             "user": None, "connected": False, "error": None,
         })
     _sources = out
@@ -772,8 +834,38 @@ def _persist_sources():
     config["sources"] = [{
         "label": s["label"], "owner_type": s["owner_type"],
         "owner_id": s["owner_id"], "cookie_enc": s["cookie_enc"],
+        "color": s.get("color") or "",
     } for s in _sources]
     save_config()
+
+
+def _assign_colors():
+    """Garante uma cor distinta p/ cada fonte (as já definidas são mantidas)."""
+    used = {s.get("color") for s in _sources if s.get("color")}
+    for s in _sources:
+        if not s.get("color"):
+            c = next((x for x in SOURCE_COLORS if x not in used), None) \
+                or SOURCE_COLORS[len(used) % len(SOURCE_COLORS)]
+            s["color"] = c
+            used.add(c)
+
+
+def _enrich_sources():
+    """Resolve o nome (real, do grupo), o ícone e a cor de cada fonte."""
+    for s in _sources:
+        if s["owner_type"] == "group":
+            s["name"] = (fetch_group_name(s["owner_id"], s.get("cookie") or "")
+                         or s.get("name") or f"Grupo {s['owner_id']}")
+        else:
+            u = s.get("user") or {}
+            s["name"] = (u.get("display") or u.get("name") or s.get("name")
+                         or f"Conta {s['owner_id']}")
+    icons = fetch_source_icons(
+        [(_source_key(s), s["owner_type"], s["owner_id"])
+         for s in _sources if _source_key(s)])
+    for s in _sources:
+        s["icon"] = icons.get(_source_key(s))
+    _assign_colors()
 
 
 def _active_keys():
@@ -791,8 +883,10 @@ def _any_connected():
 def list_sources():
     """Fontes p/ a UI (sem cookie). 'key' = owner_key, identidade estável."""
     return [{
-        "key": _source_key(s), "label": s.get("label") or _source_key(s),
+        "key": _source_key(s), "label": s.get("label") or s.get("name") or _source_key(s),
         "owner_type": s["owner_type"], "owner_id": s["owner_id"],
+        "name": s.get("name") or "", "icon": s.get("icon"),
+        "color": s.get("color") or "",
         "connected": bool(s.get("connected")), "error": s.get("error"),
         "user": s.get("user"),
     } for s in _sources if _source_key(s)]
@@ -868,7 +962,10 @@ def _rebuild_state():
     keys = _active_keys()
     records = []
     for k in keys:
-        records += history_load(k)
+        recs = history_load(k)
+        for r in recs:
+            r["_src"] = k          # marca a fonte p/ a divisão da visão "Todas"
+        records += recs
     records.sort(key=lambda x: x["created"], reverse=True)
     name2id = {}
     for r in records:
@@ -989,6 +1086,33 @@ def notify_new_sales(records):
         show_windows_notification(title, body)
 
 
+def sources_split(records, period, start=None, end=None):
+    """Quanto cada fonte contribuiu (vendas/receita) no período — p/ a visão
+    'Todas (somadas)'. Usa a tag _src dos registros. Ordenado por receita."""
+    _, win_start, win_end = window_bounds(period, start, end)
+    agg = {}
+    for r in records:
+        if win_start <= r["created"].astimezone() <= win_end and r.get("_src"):
+            a = agg.setdefault(r["_src"], {"sales": 0, "revenue": 0})
+            a["sales"] += 1
+            a["revenue"] += r["amount"]
+    total = sum(a["revenue"] for a in agg.values())
+    out = []
+    for s in _sources:
+        k = _source_key(s)
+        a = agg.get(k)
+        if not a:
+            continue
+        out.append({
+            "key": k, "label": s.get("label") or s.get("name") or k,
+            "color": s.get("color") or "", "icon": s.get("icon"),
+            "sales": a["sales"], "revenue": a["revenue"],
+            "pct": round(a["revenue"] / total * 100) if total else 0,
+        })
+    out.sort(key=lambda x: x["revenue"], reverse=True)
+    return out
+
+
 def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
     """Monta o painel. refetch=False reaproveita o cache (troca de período é
     instantânea); só re-busca na API no refresh manual/automático. start/end
@@ -1049,6 +1173,10 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
         "thumb": thumbs.get(r["item_id"]) if r["item_id"] else None,
     } for r in feed]
 
+    # divisão por fonte só faz sentido na visão somada com 2+ fontes
+    split = (sources_split(records, period, start, end)
+             if _active == "all" and len(_active_keys()) > 1 else [])
+
     return {
         "connected": True,
         "user": _state.get("user"),
@@ -1071,6 +1199,7 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
         "top": top_items,
         "feed": feed_items,
         "chart": _chart_data(records),
+        "sourcesSplit": split,
         "newSales": new_sales,
     }
 
@@ -1141,7 +1270,9 @@ def init():
     load_config()
     _load_sources()
     global _active
-    _active = config.get("active_source") or "all"
+    # fonte padrão (se definida) manda ao iniciar; senão, a última usada
+    _active = config.get("default_source") or config.get("active_source") or "all"
+    config["active_source"] = _active
     changed = False
     for s in _sources:
         if not s["cookie"]:
@@ -1155,15 +1286,22 @@ def init():
             if s["owner_type"] == "user" and not s["owner_id"]:
                 s["owner_id"] = str(u["id"])      # resolve a conta migrada
                 changed = True
-            if not s["label"]:
-                s["label"] = _default_label(s["owner_type"], s["owner_id"], u)
-                changed = True
         except Exception:
             s["connected"] = False
             s["error"] = "cookie"
     bad = [s for s in _sources if not _source_key(s)]   # conta pessoal sem id
     if bad:
         _sources[:] = [s for s in _sources if _source_key(s)]
+        changed = True
+    had_colorless = any(not s.get("color") for s in _sources)
+    _enrich_sources()                          # nome real do grupo, ícone e cor
+    for s in _sources:                         # migra rótulo antigo "Grupo <id>"
+        old = f"Grupo {s['owner_id']}" if s["owner_type"] == "group" else ""
+        if (not s["label"] or s["label"] == old) and s.get("name") \
+                and s["label"] != s["name"]:
+            s["label"] = s["name"]
+            changed = True
+    if had_colorless:
         changed = True
     keys = {_source_key(s) for s in _sources}
     if _active != "all" and _active not in keys:
@@ -1221,22 +1359,27 @@ def add_sources(cookie, picks):
         oid = str(p.get("owner_id") or "").strip()
         if ot not in ("user", "group") or not oid:
             continue
-        label = (p.get("label") or "").strip() or _default_label(ot, oid, user)
+        if ot == "group":
+            default = fetch_group_name(oid, cookie) or _default_label(ot, oid, user)
+        else:
+            default = _default_label(ot, oid, user)
+        label = (p.get("label") or "").strip() or default
         key = owner_key(ot, oid)
         ex = next((s for s in _sources if _source_key(s) == key), None)
         if ex:
-            ex.update({"label": label, "cookie_enc": enc, "cookie": cookie,
-                       "connected": True, "error": None})
+            ex.update({"label": label, "name": default, "cookie_enc": enc,
+                       "cookie": cookie, "connected": True, "error": None})
             if ot == "user":
                 ex["user"] = user
         else:
             _sources.append({
-                "label": label, "owner_type": ot, "owner_id": oid,
-                "cookie_enc": enc, "cookie": cookie,
+                "label": label, "name": default, "owner_type": ot, "owner_id": oid,
+                "cookie_enc": enc, "cookie": cookie, "color": "", "icon": None,
                 "user": user if ot == "user" else None,
                 "connected": True, "error": None})
         added += 1
     if added:
+        _enrich_sources()
         _persist_sources()
     return {"ok": True, "added": added, "sources": list_sources()}
 
@@ -1268,6 +1411,99 @@ def rename_sources(items):
             s["label"] = labels[k]
     _persist_sources()
     return {"ok": True, "sources": list_sources()}
+
+
+def set_source_color(key, color):
+    """Troca a cor de uma fonte (precisa ser uma da paleta SOURCE_COLORS)."""
+    key, color = str(key or ""), str(color or "")
+    if color not in SOURCE_COLORS:
+        return {"ok": False}
+    for s in _sources:
+        if _source_key(s) == key:
+            s["color"] = color
+    _persist_sources()
+    return {"ok": True, "sources": list_sources()}
+
+
+def reconnect_source(key, cookie):
+    """Atualiza o cookie de UMA fonte existente (reconectar quando expira ou
+    muda). Valida que o cookie serve pra essa fonte antes de aplicar."""
+    key = str(key or "")
+    cookie = (cookie or "").strip()
+    s = next((x for x in _sources if _source_key(x) == key), None)
+    if not s:
+        return {"error": "not_found"}
+    if not cookie:
+        return {"error": "empty"}
+    try:
+        user = fetch_whoami(cookie)
+    except PermissionError:
+        return {"error": "cookie"}
+    except requests.RequestException:
+        return {"error": "network"}
+    if s["owner_type"] == "user":
+        if str(user["id"]) != str(s["owner_id"]):
+            return {"error": "mismatch"}
+    else:  # grupo: o cookie precisa ter acesso ao grupo
+        groups = fetch_user_groups(cookie, user["id"])
+        if not any(str(g["id"]) == str(s["owner_id"]) for g in groups):
+            return {"error": "mismatch"}
+    s.update({"cookie_enc": secret_store(cookie), "cookie": cookie,
+              "connected": True, "error": None})
+    if s["owner_type"] == "user":
+        s["user"] = user
+    _persist_sources()
+    _rebuild_state()
+    return {"ok": True, "sources": list_sources()}
+
+
+def reorder_sources(keys):
+    """Reordena as fontes conforme a lista de chaves (as não citadas vão ao fim,
+    na ordem atual). Afeta o chip, o menu, as Configurações e a divisão."""
+    if not isinstance(keys, list):
+        return {"ok": False}
+    order = [str(k) for k in keys]
+    rank = {k: i for i, k in enumerate(order)}
+    _sources.sort(key=lambda s: rank.get(_source_key(s), len(order)))
+    _persist_sources()
+    return {"ok": True, "sources": list_sources()}
+
+
+def set_default_source(key):
+    """Define a fonte aberta ao iniciar o app. "" limpa (volta a usar a última
+    usada); "all" ou uma chave de fonte fixam a visão inicial."""
+    key = str(key or "")
+    keys = {_source_key(s) for s in _sources}
+    if key and key != "all" and key not in keys:
+        return {"ok": False}
+    config["default_source"] = key
+    save_config()
+    return {"ok": True, "default_source": key}
+
+
+def compare_sources(period="30d", start=None, end=None):
+    """KPIs por fonte no período, lado a lado — pra comparar fontes entre si.
+    Usa o histórico local (sem rede) e o saldo/a-liberar de _live."""
+    if not start and not end and period not in PERIOD_DAYS and period != "all":
+        period = "30d"
+    out = []
+    for s in _sources:
+        k = _source_key(s)
+        if not k:
+            continue
+        recs = history_load(k)
+        cur, _, _ = summarize(recs, period, start, end)
+        live = _live.get(k, {})
+        out.append({
+            "key": k, "label": s.get("label") or s.get("name") or k,
+            "color": s.get("color") or "", "icon": s.get("icon"),
+            "owner_type": s["owner_type"],
+            "connected": bool(s.get("connected")), "error": s.get("error"),
+            "balance": live.get("balance"), "pending": live.get("pending", 0),
+            "revenue": cur["revenue"], "sales": cur["sales"], "items": cur["items"],
+            "avg": round(cur["revenue"] / cur["sales"]) if cur["sales"] else 0,
+        })
+    return {"ok": True, "period": period, "sources": out}
 
 
 def set_active(key):
@@ -1310,6 +1546,8 @@ def safe_config():
         "webhook_url": config["webhook_url"],
         "sources": list_sources(),
         "active_source": _active,
+        "default_source": config.get("default_source") or "",
+        "source_colors": list(SOURCE_COLORS),
         "connected": _any_connected(),
         "user": _state.get("user"),
         "version": APP_VERSION,
