@@ -151,18 +151,25 @@ function deltaChip(pct){
   const arrow = up?"▲":"▼";
   return `<span class="delta ${up?"up":"down"}">${arrow}${fmtPct(pct)}%</span>`;
 }
+// datas "YYYY-MM-DD" (sem hora) o JS lê como UTC; em fuso negativo isso recua
+// um dia na exibição. Aqui forçamos leitura no horário LOCAL. Timestamps com
+// hora/offset passam direto (já são absolutos).
+function parseISO(iso){
+  if(typeof iso==="string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date(iso+"T00:00:00");
+  return new Date(iso);
+}
 function fmtDate(iso){
   if(!iso) return "—";
-  const d=new Date(iso); if(isNaN(d)) return "—";
+  const d=parseISO(iso); if(isNaN(d)) return "—";
   return LANG==="pt" ? d.toLocaleDateString("pt-BR")
     : d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
 }
 function fmtDay(iso){
-  const d=new Date(iso);
+  const d=parseISO(iso);
   return d.toLocaleDateString(LANG==="pt"?"pt-BR":"en-US",{day:"2-digit",month:"2-digit"});
 }
 function relTime(iso){
-  const d=new Date(iso), secs=(Date.now()-d.getTime())/1000;
+  const d=parseISO(iso), secs=(Date.now()-d.getTime())/1000;
   if(secs<90) return t("now");
   if(secs<3600) return `${Math.floor(secs/60)} min`;
   if(secs<86400) return `${Math.floor(secs/3600)} h`;
