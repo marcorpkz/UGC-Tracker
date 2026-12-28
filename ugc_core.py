@@ -19,7 +19,7 @@ from datetime import datetime, timezone, timedelta, date
 
 import requests
 
-APP_VERSION = "2.16.0"
+APP_VERSION = "2.17.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"

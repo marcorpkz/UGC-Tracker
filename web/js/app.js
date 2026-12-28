@@ -50,6 +50,7 @@ const STR = {
     src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",test_notify:"Testar notificação",start_windows:"Abrir junto com o Windows",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
+    tab_sources:"Fontes",tab_notif:"Notificações",tab_appear:"Aparência",tab_general:"Geral",
     daily_summary:"Resumo diário",summary_preview:"Ver resumo de hoje",summary_today:"Resumo de hoje",summary_none:"Nenhuma venda hoje ainda",
     notify_msg_label:"Mensagem da notificação",notify_msg_hint:"Use {item} e {amount} · vazio = padrão",
     notify_sound_label:"Som da notificação",sound_pick:"Escolher .wav…",sound_reset:"Padrão",sound_default:"(som padrão)",theme_custom:"Personalizada",
@@ -109,6 +110,7 @@ const STR = {
     src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",test_notify:"Test notification",start_windows:"Start with Windows",theme:"Theme",language:"Language",disconnect:"Disconnect",
+    tab_sources:"Sources",tab_notif:"Notifications",tab_appear:"Appearance",tab_general:"General",
     daily_summary:"Daily summary",summary_preview:"See today's summary",summary_today:"Today's summary",summary_none:"No sales yet today",
     notify_msg_label:"Notification message",notify_msg_hint:"Use {item} and {amount} · empty = default",
     notify_sound_label:"Notification sound",sound_pick:"Choose .wav…",sound_reset:"Default",sound_default:"(default sound)",theme_custom:"Custom",
@@ -1024,11 +1026,19 @@ function openSettings(){
   themePick=cfg.theme||"green"; accentPick=cfg.accent||"";
   renderThemeGrid();
   renderSourceList();
+  setSettingsTab("sources");
   openModal("#settingsModal");
 }
 function renderSoundName(){
   const el2=$("#soundName"); if(!el2) return;
   el2.textContent=cfg.sound_name ? cfg.sound_name : t("sound_default");
+}
+function setSettingsTab(tab){
+  document.querySelectorAll("#settingsTabs .stab").forEach(b=>
+    b.classList.toggle("active", b.dataset.tab===tab));
+  document.querySelectorAll(".settings-body .spanel").forEach(p=>
+    p.classList.toggle("hidden", p.dataset.panel!==tab));
+  const body=$(".settings-body"); if(body) body.scrollTop=0;
 }
 function renderSourceList(){
   const box=$("#sourceList"); if(!box) return; box.innerHTML="";
@@ -1196,6 +1206,9 @@ function wire(){
   });
   $("#settingsCancel").onclick=()=>{ applyTheme(cfg.theme, cfg.accent||""); closeModal("#settingsModal"); };
   $("#settingsSave").onclick=saveSettings;
+  $("#settingsTabs").addEventListener("click",(e)=>{
+    const b=e.target.closest(".stab"); if(b) setSettingsTab(b.dataset.tab);
+  });
   $("#pickSoundBtn").onclick=async()=>{
     const r=await api("pick_sound");
     if(r&&r.ok){ cfg.sound_name=r.sound_name||""; renderSoundName(); }

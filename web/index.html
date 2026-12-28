@@ -193,54 +193,70 @@
 
 <!-- MODAL: configurações -->
 <div id="settingsModal" class="modal-backdrop hidden">
-  <div class="modal">
+  <div class="modal modal-settings">
     <h3 data-i18n="settings_title">Configurações</h3>
 
-    <label class="field-label" data-i18n="sources_label">Fontes de vendas</label>
-    <div id="sourceList" class="source-list"></div>
-    <button id="addSourceBtn" class="ghost-btn add-source" data-i18n="add_source">+ Adicionar fonte</button>
-
-    <label class="field-label" data-i18n="interval">Atualização automática (min)</label>
-    <input id="intervalInput" type="number" min="1" max="120">
-
-    <div class="toggles">
-      <label class="toggle"><input type="checkbox" id="autoRefresh"><span data-i18n="auto_refresh">Atualizar sozinho</span></label>
-      <label class="toggle"><input type="checkbox" id="soundToggle"><span data-i18n="sound">Som em novas vendas</span></label>
-      <label class="toggle"><input type="checkbox" id="toastToggle"><span data-i18n="toast">Notificações</span></label>
-      <label class="toggle"><input type="checkbox" id="dailySummaryToggle"><span data-i18n="daily_summary">Resumo diário</span></label>
-      <label class="toggle"><input type="checkbox" id="startupToggle"><span data-i18n="start_windows">Abrir junto com o Windows</span></label>
-    </div>
-    <div class="test-notify-row">
-      <button id="testNotifyBtn" class="ghost-btn" data-i18n="test_notify">Testar notificação</button>
-      <button id="previewSummaryBtn" class="ghost-btn" data-i18n="summary_preview">Ver resumo de hoje</button>
+    <div id="settingsTabs" class="settings-tabs">
+      <button class="stab active" data-tab="sources" data-i18n="tab_sources">Fontes</button>
+      <button class="stab" data-tab="notif" data-i18n="tab_notif">Notificações</button>
+      <button class="stab" data-tab="appear" data-i18n="tab_appear">Aparência</button>
+      <button class="stab" data-tab="general" data-i18n="tab_general">Geral</button>
     </div>
 
-    <label class="field-label" data-i18n="notify_msg_label">Mensagem da notificação</label>
-    <input id="notifyMsgInput" type="text" maxlength="200" placeholder="{item} · +{amount} Robux">
-    <div class="field-hint" data-i18n="notify_msg_hint">Use {item} e {amount} · vazio = padrão</div>
+    <div class="settings-body">
+      <section class="spanel" data-panel="sources">
+        <label class="field-label first" data-i18n="sources_label">Fontes de vendas</label>
+        <div id="sourceList" class="source-list"></div>
+        <button id="addSourceBtn" class="ghost-btn add-source" data-i18n="add_source">+ Adicionar fonte</button>
+      </section>
 
-    <label class="field-label" data-i18n="notify_sound_label">Som da notificação</label>
-    <div class="sound-row">
-      <span id="soundName" class="sound-name"></span>
-      <button id="pickSoundBtn" class="ghost-btn" data-i18n="sound_pick">Escolher .wav…</button>
-      <button id="resetSoundBtn" class="ghost-btn" data-i18n="sound_reset">Padrão</button>
+      <section class="spanel hidden" data-panel="notif">
+        <div class="toggles first">
+          <label class="toggle"><input type="checkbox" id="soundToggle"><span data-i18n="sound">Som em novas vendas</span></label>
+          <label class="toggle"><input type="checkbox" id="toastToggle"><span data-i18n="toast">Notificações</span></label>
+          <label class="toggle"><input type="checkbox" id="dailySummaryToggle"><span data-i18n="daily_summary">Resumo diário</span></label>
+        </div>
+        <div class="test-notify-row">
+          <button id="testNotifyBtn" class="ghost-btn" data-i18n="test_notify">Testar notificação</button>
+          <button id="previewSummaryBtn" class="ghost-btn" data-i18n="summary_preview">Ver resumo de hoje</button>
+        </div>
+        <label class="field-label" data-i18n="notify_msg_label">Mensagem da notificação</label>
+        <input id="notifyMsgInput" type="text" maxlength="200" placeholder="{item} · +{amount} Robux">
+        <div class="field-hint" data-i18n="notify_msg_hint">Use {item} e {amount} · vazio = padrão</div>
+        <label class="field-label" data-i18n="notify_sound_label">Som da notificação</label>
+        <div class="sound-row">
+          <span id="soundName" class="sound-name"></span>
+          <button id="pickSoundBtn" class="ghost-btn" data-i18n="sound_pick">Escolher .wav…</button>
+          <button id="resetSoundBtn" class="ghost-btn" data-i18n="sound_reset">Padrão</button>
+        </div>
+      </section>
+
+      <section class="spanel hidden" data-panel="appear">
+        <label class="field-label first" data-i18n="theme">Tema</label>
+        <div id="themeGrid" class="theme-grid"></div>
+        <label class="field-label" data-i18n="language">Idioma</label>
+        <div id="langSeg" class="segmented">
+          <button data-lang="pt">Português</button>
+          <button data-lang="en">English</button>
+        </div>
+      </section>
+
+      <section class="spanel hidden" data-panel="general">
+        <label class="field-label first" data-i18n="interval">Atualização automática (min)</label>
+        <input id="intervalInput" type="number" min="1" max="120">
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="autoRefresh"><span data-i18n="auto_refresh">Atualizar sozinho</span></label>
+          <label class="toggle"><input type="checkbox" id="startupToggle"><span data-i18n="start_windows">Abrir junto com o Windows</span></label>
+        </div>
+        <div class="general-disconnect">
+          <button id="disconnectBtn" class="danger-btn" data-i18n="disconnect">Desconectar</button>
+        </div>
+      </section>
     </div>
 
-    <label class="field-label" data-i18n="theme">Tema</label>
-    <div id="themeGrid" class="theme-grid"></div>
-
-    <label class="field-label" data-i18n="language">Idioma</label>
-    <div id="langSeg" class="segmented">
-      <button data-lang="pt">Português</button>
-      <button data-lang="en">English</button>
-    </div>
-
-    <div class="modal-actions spread">
-      <button id="disconnectBtn" class="danger-btn" data-i18n="disconnect">Desconectar</button>
-      <div>
-        <button id="settingsCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
-        <button id="settingsSave" class="btn-accent" data-i18n="save">Salvar</button>
-      </div>
+    <div class="modal-actions">
+      <button id="settingsCancel" class="ghost-btn" data-i18n="cancel">Cancelar</button>
+      <button id="settingsSave" class="btn-accent" data-i18n="save">Salvar</button>
     </div>
   </div>
 </div>
