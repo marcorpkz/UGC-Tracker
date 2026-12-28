@@ -211,6 +211,17 @@
     </div>
     <button id="testNotifyBtn" class="ghost-btn test-notify" data-i18n="test_notify">Testar notificação</button>
 
+    <label class="field-label" data-i18n="notify_msg_label">Mensagem da notificação</label>
+    <input id="notifyMsgInput" type="text" maxlength="200" placeholder="{item} · +{amount} Robux">
+    <div class="field-hint" data-i18n="notify_msg_hint">Use {item} e {amount} · vazio = padrão</div>
+
+    <label class="field-label" data-i18n="notify_sound_label">Som da notificação</label>
+    <div class="sound-row">
+      <span id="soundName" class="sound-name"></span>
+      <button id="pickSoundBtn" class="ghost-btn" data-i18n="sound_pick">Escolher .wav…</button>
+      <button id="resetSoundBtn" class="ghost-btn" data-i18n="sound_reset">Padrão</button>
+    </div>
+
     <label class="field-label" data-i18n="theme">Tema</label>
     <div id="themeGrid" class="theme-grid"></div>
 

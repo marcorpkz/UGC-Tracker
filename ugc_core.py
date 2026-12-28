@@ -19,7 +19,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.14.0"
+APP_VERSION = "2.15.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -146,6 +146,9 @@ DEFAULT_CONFIG = {
     "active_source": "all",   # owner_key ("user:<id>"/"group:<id>") ou "all"
     "default_source": "",     # fonte aberta ao iniciar ("" = usa a última usada)
     "currency": "robux",      # "robux" ou "brl" (mostra valores em R$)
+    "accent": "",             # cor de destaque custom (#RRGGBB); "" = usa o tema
+    "sound_file": "",         # caminho de um .wav próprio p/ nova venda; "" = padrão
+    "notify_msg": "",         # modelo da mensagem do toast ({item}/{amount}); "" = padrão
     "auto_refresh": True,
     "interval": 5,
     "sound": True,
@@ -1034,18 +1037,41 @@ def register_notification_app():
         _toast_app_id = POWERSHELL_APP_ID
 
 
+def _sound_path():
+    """Som a tocar: o .wav custom do usuário se existir, senão o padrão."""
+    custom = config.get("sound_file")
+    if custom and os.path.exists(custom):
+        return custom
+    return SALE_SOUND
+
+
 def play_sale_sound():
-    """Toca o som de nova venda (assets/notify.wav) de forma assíncrona."""
+    """Toca o som de nova venda de forma assíncrona (custom ou padrão)."""
     if sys.platform != "win32":
         return
     try:
         import winsound
-        if os.path.exists(SALE_SOUND):
-            winsound.PlaySound(SALE_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        path = _sound_path()
+        if os.path.exists(path):
+            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
         else:
             winsound.MessageBeep()
     except Exception:
         pass
+
+
+def set_sound_file(path):
+    """Define um .wav próprio p/ novas vendas; "" restaura o padrão."""
+    if not path:
+        config["sound_file"] = ""
+        save_config()
+        return {"ok": True, "sound_name": ""}
+    if not (isinstance(path, str) and path.lower().endswith(".wav")
+            and os.path.exists(path)):
+        return {"ok": False, "reason": "invalid_wav"}
+    config["sound_file"] = path
+    save_config()
+    return {"ok": True, "sound_name": os.path.basename(path)}
 
 
 def _notify_log(msg):
@@ -1107,7 +1133,13 @@ def notify_new_sales(records):
     if len(records) == 1:
         r = records[0]
         title = "Nova venda! 💸" if pt else "New sale! 💸"
-        show_windows_notification(title, f"{r['item']} · +{fmt(r['amount'])} Robux")
+        tpl = config.get("notify_msg")
+        if tpl:
+            body = tpl.replace("{item}", str(r["item"])).replace(
+                "{amount}", fmt(r["amount"]))
+        else:
+            body = f"{r['item']} · +{fmt(r['amount'])} Robux"
+        show_windows_notification(title, body)
     else:
         total = sum(r["amount"] for r in records)
         title = (f"{len(records)} novas vendas" if pt
@@ -1125,8 +1157,13 @@ def test_notification():
     register_notification_app()
     pt = config.get("language") != "en"
     title = "Notificação de teste 🔔" if pt else "Test notification 🔔"
-    body = ("Se você vê isto, as notificações do Windows funcionam!" if pt
-            else "If you can see this, Windows notifications work!")
+    tpl = config.get("notify_msg")
+    if tpl:  # pré-visualiza a mensagem custom com valores de exemplo
+        amt = "250" if pt else "250"
+        body = tpl.replace("{item}", "Dark Red Beanie").replace("{amount}", amt)
+    else:
+        body = ("Se você vê isto, as notificações do Windows funcionam!" if pt
+                else "If you can see this, Windows notifications work!")
     show_windows_notification(title, body)
     if config.get("sound"):
         play_sale_sound()
@@ -1745,6 +1782,10 @@ def safe_config():
         "default_source": config.get("default_source") or "",
         "currency": config.get("currency") or "robux",
         "brl_rate": BRL_PER_1K / 1000.0,
+        "accent": config.get("accent") or "",
+        "notify_msg": config.get("notify_msg") or "",
+        "sound_file": config.get("sound_file") or "",
+        "sound_name": os.path.basename(config["sound_file"]) if config.get("sound_file") else "",
         "start_with_windows": startup_enabled(),
         "source_colors": list(SOURCE_COLORS),
         "connected": _any_connected(),
@@ -1762,6 +1803,11 @@ def set_config(patch):
     for k in ("auto_refresh", "sound", "toast"):
         if k in patch and isinstance(patch[k], bool):
             config[k] = patch[k]
+    if "accent" in patch and isinstance(patch["accent"], str):
+        a = patch["accent"].strip()
+        config["accent"] = a if re.fullmatch(r"#[0-9a-fA-F]{6}", a) else ""
+    if "notify_msg" in patch and isinstance(patch["notify_msg"], str):
+        config["notify_msg"] = patch["notify_msg"].strip()[:200]
     if "interval" in patch:
         try:
             config["interval"] = min(max(int(patch["interval"]), MIN_INTERVAL),

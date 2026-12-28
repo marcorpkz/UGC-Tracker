@@ -68,6 +68,25 @@ class Api:
     def set_startup(self, enabled):
         return core.set_startup(bool(enabled))
 
+    def pick_sound(self):
+        """Abre um diálogo p/ escolher um .wav de notificação."""
+        try:
+            win = webview.windows[0] if webview.windows else None
+            if not win:
+                return {"ok": False, "reason": "no_window"}
+            res = win.create_file_dialog(
+                webview.OPEN_DIALOG, allow_multiple=False,
+                file_types=("WAV (*.wav)",))
+            if not res:
+                return {"ok": False, "reason": "cancelled"}
+            path = res[0] if isinstance(res, (list, tuple)) else res
+            return core.set_sound_file(path)
+        except Exception as e:
+            return {"ok": False, "reason": str(e)}
+
+    def reset_sound(self):
+        return core.set_sound_file("")
+
     def set_active(self, key):
         return core.set_active(key)
 

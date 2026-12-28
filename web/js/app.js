@@ -50,6 +50,9 @@ const STR = {
     src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",test_notify:"Testar notificação",start_windows:"Abrir junto com o Windows",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
+    notify_msg_label:"Mensagem da notificação",notify_msg_hint:"Use {item} e {amount} · vazio = padrão",
+    notify_sound_label:"Som da notificação",sound_pick:"Escolher .wav…",sound_reset:"Padrão",sound_default:"(som padrão)",theme_custom:"Personalizada",
+    connect_help:"Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.",
     save:"Salvar",kpi_balance:"Saldo (Robux)",kpi_pending:"A liberar",kpi_revenue:"Receita (Robux)",
     kpi_sales:"Vendas",kpi_items:"Itens vendidos",funds_note:"saldo disponível",
     net_note:"saldo pendente de liberação",vs_prev:"vs. período anterior",
@@ -105,6 +108,9 @@ const STR = {
     src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",test_notify:"Test notification",start_windows:"Start with Windows",theme:"Theme",language:"Language",disconnect:"Disconnect",
+    notify_msg_label:"Notification message",notify_msg_hint:"Use {item} and {amount} · empty = default",
+    notify_sound_label:"Notification sound",sound_pick:"Choose .wav…",sound_reset:"Default",sound_default:"(default sound)",theme_custom:"Custom",
+    connect_help:"Paste your <b>.ROBLOSECURITY</b> cookie. It's stored encrypted on your PC only (DPAPI) and sent only to official Roblox.",
     save:"Save",kpi_balance:"Balance (Robux)",kpi_pending:"Pending",kpi_revenue:"Revenue (Robux)",
     kpi_sales:"Sales",kpi_items:"Items sold",funds_note:"available balance",
     net_note:"pending balance to be released",vs_prev:"vs. previous period",
@@ -214,9 +220,25 @@ const THEMES = [
   {id:"pink",   color:"#F070A8", pt:"Rosa",      en:"Rose"},
   {id:"amber",  color:"#E0A83D", pt:"Dourado",   en:"Gold"},
 ];
-function applyTheme(id){
+let themePick="green", accentPick="";   // preview das Configurações
+function shade(hex, pct){                 // pct>0 clareia, <0 escurece
+  const n=parseInt(hex.slice(1),16); let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  const t=pct<0?0:255, p=Math.abs(pct);
+  r=Math.round((t-r)*p+r); g=Math.round((t-g)*p+g); b=Math.round((t-b)*p+b);
+  return "#"+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1);
+}
+function applyTheme(id, accent){
   const ok = THEMES.some(x=>x.id===id) ? id : "green";
   document.documentElement.setAttribute("data-theme", ok);
+  const s=document.documentElement.style;
+  const a = accent===undefined ? (cfg&&cfg.accent) : accent;
+  if(a && /^#[0-9a-fA-F]{6}$/.test(a)){
+    s.setProperty("--accent", a);
+    s.setProperty("--accent-hi", shade(a,0.22));
+    s.setProperty("--accent-dk", shade(a,-0.4));
+  } else {
+    s.removeProperty("--accent"); s.removeProperty("--accent-hi"); s.removeProperty("--accent-dk");
+  }
 }
 function applyCurrency(){
   CUR = (cfg && cfg.currency==="brl") ? "brl" : "robux";
@@ -233,21 +255,35 @@ async function toggleCurrency(){
   if(!$("#calendarModal").classList.contains("hidden")) loadCalendar();
   if(!$("#compareModal").classList.contains("hidden")) openCompare();
 }
-function renderThemeGrid(sel){
+function renderThemeGrid(){
   const box=$("#themeGrid"); if(!box) return; box.innerHTML="";
   THEMES.forEach(th=>{
-    const b=el("button","swatch"+(th.id===sel?" active":""));
+    const active = th.id===themePick && !accentPick;
+    const b=el("button","swatch"+(active?" active":""));
     b.dataset.theme=th.id;
     b.title=LANG==="pt"?th.pt:th.en;
     b.innerHTML=`<span class="dot" style="background:${th.color}"></span>`
       +`<span class="nm">${LANG==="pt"?th.pt:th.en}</span>`;
     b.onclick=()=>{                 // pré-visualiza na hora; persiste ao Salvar
-      applyTheme(th.id);
-      document.querySelectorAll("#themeGrid .swatch")
-        .forEach(x=>x.classList.toggle("active", x===b));
+      themePick=th.id; accentPick="";
+      applyTheme(themePick, "");
+      renderThemeGrid();
     };
     box.appendChild(b);
   });
+  // swatch de cor personalizada (qualquer cor)
+  const cur = accentPick || "#2FC896";
+  const cst=el("label","swatch custom"+(accentPick?" active":""));
+  cst.title=t("theme_custom");
+  cst.innerHTML=`<span class="dot dot-custom" style="${accentPick?`background:${accentPick}`:""}"></span>`
+    +`<span class="nm">${t("theme_custom")}</span>`
+    +`<input type="color" id="accentInput" value="${cur}">`;
+  const inp=cst.querySelector("#accentInput");
+  inp.oninput=()=>{ accentPick=inp.value; applyTheme(themePick, accentPick);
+    document.querySelectorAll("#themeGrid .swatch").forEach(x=>x.classList.remove("active"));
+    cst.classList.add("active");
+    cst.querySelector(".dot-custom").style.background=accentPick; };
+  box.appendChild(cst);
 }
 
 /* =============================== i18n DOM ================================= */
@@ -977,10 +1013,17 @@ function openSettings(){
   $("#soundToggle").checked=!!cfg.sound;
   $("#toastToggle").checked=!!cfg.toast;
   $("#startupToggle").checked=!!cfg.start_with_windows;
+  $("#notifyMsgInput").value=cfg.notify_msg||"";
+  renderSoundName();
   setSeg("#langSeg","lang",cfg.language);
-  renderThemeGrid(cfg.theme);
+  themePick=cfg.theme||"green"; accentPick=cfg.accent||"";
+  renderThemeGrid();
   renderSourceList();
   openModal("#settingsModal");
+}
+function renderSoundName(){
+  const el2=$("#soundName"); if(!el2) return;
+  el2.textContent=cfg.sound_name ? cfg.sound_name : t("sound_default");
 }
 function renderSourceList(){
   const box=$("#sourceList"); if(!box) return; box.innerHTML="";
@@ -1016,15 +1059,15 @@ function renderSourceList(){
 }
 async function saveSettings(){
   const lang=$("#langSeg .active")?.dataset.lang||"pt";
-  const theme=$("#themeGrid .active")?.dataset.theme||"green";
   const labels=[...document.querySelectorAll("#sourceList .src-label")]
     .map(i=>({key:i.dataset.key, label:i.value.trim()})).filter(x=>x.label);
   if(labels.length) await api("rename_sources", labels);
   const patch={interval:parseInt($("#intervalInput").value)||5,
     auto_refresh:$("#autoRefresh").checked, sound:$("#soundToggle").checked,
-    toast:$("#toastToggle").checked, language:lang, theme:theme};
+    toast:$("#toastToggle").checked, language:lang, theme:themePick,
+    accent:accentPick, notify_msg:$("#notifyMsgInput").value.trim()};
   cfg=await api("save_settings", patch);
-  applyLang(cfg.language); applyTheme(cfg.theme); renderSourceChip();
+  applyLang(cfg.language); applyTheme(cfg.theme, cfg.accent||""); renderSourceChip();
   closeModal("#settingsModal"); loadDashboard(false,false); scheduleAuto();
 }
 
@@ -1145,8 +1188,17 @@ function wire(){
     await api("remove_source", d.dataset.key);
     cfg=await api("boot"); renderSourceChip(); renderSourceList(); loadDashboard(false,false);
   });
-  $("#settingsCancel").onclick=()=>{ applyTheme(cfg.theme); closeModal("#settingsModal"); };
+  $("#settingsCancel").onclick=()=>{ applyTheme(cfg.theme, cfg.accent||""); closeModal("#settingsModal"); };
   $("#settingsSave").onclick=saveSettings;
+  $("#pickSoundBtn").onclick=async()=>{
+    const r=await api("pick_sound");
+    if(r&&r.ok){ cfg.sound_name=r.sound_name||""; renderSoundName(); }
+    else if(r&&r.reason==="invalid_wav")
+      toast(t("notify_sound_label"), LANG==="en"?"Invalid .wav file":"Arquivo .wav inválido");
+  };
+  $("#resetSoundBtn").onclick=async()=>{
+    await api("reset_sound"); cfg.sound_name=""; renderSoundName();
+  };
   $("#testNotifyBtn").onclick=async()=>{
     const r=await api("test_notification");
     const ok=r&&r.ok;
@@ -1237,7 +1289,7 @@ function mockCfg(extra){
   return {language:"pt",theme:"green",auto_refresh:true,interval:5,sound:true,toast:true,
     webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
     active_source:"all",default_source:"",currency:"robux",brl_rate:0.04,
-    start_with_windows:false,
+    start_with_windows:false,accent:"",notify_msg:"",sound_file:"",sound_name:"",
     sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
     user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
 }
@@ -1265,6 +1317,8 @@ function mock(method, args){
   if(method==="set_currency") return {ok:true,currency:args[0]||"robux"};
   if(method==="test_notification") return {ok:true};
   if(method==="set_startup") return {ok:true,enabled:!!args[0]};
+  if(method==="pick_sound") return {ok:true,sound_name:"meu_som.wav"};
+  if(method==="reset_sound") return {ok:true,sound_name:""};
   if(method==="calendar_month"){
     const y=args[0], m=args[1];
     const ndays=new Date(y,m,0).getDate();
