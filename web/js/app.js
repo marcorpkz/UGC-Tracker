@@ -49,7 +49,7 @@ const STR = {
     cal_items_word:"itens",cal_no_sales:"Sem vendas nesse dia",
     src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
-    sound:"Som em novas vendas",toast:"Notificações",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
+    sound:"Som em novas vendas",toast:"Notificações",test_notify:"Testar notificação",start_windows:"Abrir junto com o Windows",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
     save:"Salvar",kpi_balance:"Saldo (Robux)",kpi_pending:"A liberar",kpi_revenue:"Receita (Robux)",
     kpi_sales:"Vendas",kpi_items:"Itens vendidos",funds_note:"saldo disponível",
     net_note:"saldo pendente de liberação",vs_prev:"vs. período anterior",
@@ -104,7 +104,7 @@ const STR = {
     cal_items_word:"items",cal_no_sales:"No sales that day",
     src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
-    sound:"Sound on new sales",toast:"Notifications",theme:"Theme",language:"Language",disconnect:"Disconnect",
+    sound:"Sound on new sales",toast:"Notifications",test_notify:"Test notification",start_windows:"Start with Windows",theme:"Theme",language:"Language",disconnect:"Disconnect",
     save:"Save",kpi_balance:"Balance (Robux)",kpi_pending:"Pending",kpi_revenue:"Revenue (Robux)",
     kpi_sales:"Sales",kpi_items:"Items sold",funds_note:"available balance",
     net_note:"pending balance to be released",vs_prev:"vs. previous period",
@@ -961,6 +961,7 @@ function openSettings(){
   $("#autoRefresh").checked=!!cfg.auto_refresh;
   $("#soundToggle").checked=!!cfg.sound;
   $("#toastToggle").checked=!!cfg.toast;
+  $("#startupToggle").checked=!!cfg.start_with_windows;
   setSeg("#langSeg","lang",cfg.language);
   renderThemeGrid(cfg.theme);
   renderSourceList();
@@ -1131,6 +1132,27 @@ function wire(){
   });
   $("#settingsCancel").onclick=()=>{ applyTheme(cfg.theme); closeModal("#settingsModal"); };
   $("#settingsSave").onclick=saveSettings;
+  $("#testNotifyBtn").onclick=async()=>{
+    const r=await api("test_notification");
+    const ok=r&&r.ok;
+    const msg=ok?(LANG==="en"?"Sent — check the corner of your screen"
+                             :"Enviada — veja no canto da tela")
+               :(LANG==="en"?"Notifications unavailable on this system"
+                            :"Notificações indisponíveis neste sistema");
+    toast(t("test_notify"), msg);
+  };
+  $("#startupToggle").onchange=async(e)=>{
+    const want=e.target.checked;
+    const r=await api("set_startup", want);
+    if(r&&r.ok){ cfg.start_with_windows=!!r.enabled; e.target.checked=!!r.enabled; }
+    else{
+      e.target.checked=!want;  // reverte
+      const dev=r&&r.reason==="not_frozen";
+      toast(t("start_windows"), dev
+        ?(LANG==="en"?"Only works in the installed app":"Só funciona no app instalado")
+        :(LANG==="en"?"Couldn't change this setting":"Não foi possível alterar"));
+    }
+  };
   $("#disconnectBtn").onclick=async()=>{ await api("disconnect");
     cfg=await api("boot"); applyTheme(cfg.theme); closeModal("#settingsModal");
     renderSourceChip(); showDisconnected(); scheduleAuto(); };
@@ -1200,6 +1222,7 @@ function mockCfg(extra){
   return {language:"pt",theme:"green",auto_refresh:true,interval:5,sound:true,toast:true,
     webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
     active_source:"all",default_source:"",currency:"robux",brl_rate:0.04,
+    start_with_windows:false,
     sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
     user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
 }
@@ -1225,6 +1248,8 @@ function mock(method, args){
   }
   if(method==="set_default_source") return {ok:true,default_source:args[0]||""};
   if(method==="set_currency") return {ok:true,currency:args[0]||"robux"};
+  if(method==="test_notification") return {ok:true};
+  if(method==="set_startup") return {ok:true,enabled:!!args[0]};
   if(method==="calendar_month"){
     const y=args[0], m=args[1];
     const ndays=new Date(y,m,0).getDate();

@@ -11,13 +11,15 @@ import sys
 import csv
 import json
 import base64
+import time
 import sqlite3
+import threading
 import subprocess
 from datetime import datetime, timezone, timedelta
 
 import requests
 
-APP_VERSION = "2.12.1"
+APP_VERSION = "2.13.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -1046,9 +1048,29 @@ def play_sale_sound():
         pass
 
 
+def _notify_log(msg):
+    """Registra falhas de toast num log (antes eram engolidas em silêncio)."""
+    try:
+        local_dir = os.path.join(
+            os.environ.get("LOCALAPPDATA", BASE_DIR), "UGCTracker45s")
+        os.makedirs(local_dir, exist_ok=True)
+        with open(os.path.join(local_dir, "notify_debug.log"),
+                  "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now().isoformat(timespec='seconds')} {msg}\n")
+    except Exception:
+        pass
+
+
 def show_windows_notification(title, message):
     """Toast nativo do Windows (sempre silencioso; o som de venda é tocado à
-    parte por play_sale_sound, respeitando a opção 'Som em novas vendas')."""
+    parte por play_sale_sound, respeitando a opção 'Som em novas vendas').
+
+    Roda numa thread DEDICADA e limpa: quando chamado direto da thread de
+    trabalho do pywebview (que carrega o apartamento COM do WebView2) o
+    notifier.show() não lançava erro mas o toast era descartado em silêncio —
+    por isso só a notificação in-app e o som chegavam. Uma thread nova pega um
+    apartamento COM limpo (MTA) e entrega o toast; fica viva ~2 s porque a
+    plataforma de notificação precisa do thread vivo para concluir a entrega."""
     if sys.platform != "win32":
         return
     from xml.sax.saxutils import escape
@@ -1057,17 +1079,23 @@ def show_windows_notification(title, message):
         f"<text>{escape(title)}</text><text>{escape(message)}</text>"
         "</binding></visual><audio silent='true'/></toast>"
     )
-    try:
-        from winrt.windows.data.xml.dom import XmlDocument
-        from winrt.windows.ui.notifications import (
-            ToastNotification, ToastNotificationManager,
-        )
-        document = XmlDocument()
-        document.load_xml(toast_xml)
-        notifier = ToastNotificationManager.create_toast_notifier(_toast_app_id)
-        notifier.show(ToastNotification(document))
-    except Exception:
-        pass
+    app_id = _toast_app_id
+
+    def _worker():
+        try:
+            from winrt.windows.data.xml.dom import XmlDocument
+            from winrt.windows.ui.notifications import (
+                ToastNotification, ToastNotificationManager,
+            )
+            document = XmlDocument()
+            document.load_xml(toast_xml)
+            notifier = ToastNotificationManager.create_toast_notifier(app_id)
+            notifier.show(ToastNotification(document))
+            time.sleep(2)
+        except Exception as e:
+            _notify_log(f"toast FAIL (app_id={app_id!r}): {type(e).__name__}: {e}")
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def notify_new_sales(records):
@@ -1087,6 +1115,71 @@ def notify_new_sales(records):
         body = (f"+{fmt(total)} Robux no total" if pt
                 else f"+{fmt(total)} Robux total")
         show_windows_notification(title, body)
+
+
+def test_notification():
+    """Dispara um toast (+ som, se ligado) de teste pelo MESMO caminho das
+    vendas reais, para o usuário validar as notificações na hora."""
+    if sys.platform != "win32":
+        return {"ok": False, "reason": "not_windows"}
+    register_notification_app()
+    pt = config.get("language") != "en"
+    title = "Notificação de teste 🔔" if pt else "Test notification 🔔"
+    body = ("Se você vê isto, as notificações do Windows funcionam!" if pt
+            else "If you can see this, Windows notifications work!")
+    show_windows_notification(title, body)
+    if config.get("sound"):
+        play_sale_sound()
+    return {"ok": True}
+
+
+# ======================= iniciar junto com o Windows ========================
+
+_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_RUN_NAME = APP_NAME
+
+
+def _startup_target():
+    """Comando a lançar no logon. Só faz sentido no app empacotado (frozen);
+    em dev apontaria para o python.exe, então não registramos."""
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}"'
+    return None
+
+
+def startup_enabled():
+    """True se o app está registrado para abrir no logon do Windows."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
+            winreg.QueryValueEx(key, _RUN_NAME)
+        return True
+    except OSError:
+        return False
+
+
+def set_startup(enabled):
+    r"""Liga/desliga o início automático no logon (HKCU\...\Run)."""
+    if sys.platform != "win32":
+        return {"ok": False, "reason": "not_windows"}
+    target = _startup_target()
+    if enabled and not target:
+        return {"ok": False, "reason": "not_frozen"}  # dev: sem exe para lançar
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
+            if enabled:
+                winreg.SetValueEx(key, _RUN_NAME, 0, winreg.REG_SZ, target)
+            else:
+                try:
+                    winreg.DeleteValue(key, _RUN_NAME)
+                except OSError:
+                    pass
+        return {"ok": True, "enabled": bool(enabled)}
+    except OSError as e:
+        return {"ok": False, "reason": str(e)}
 
 
 def sources_split(records, period, start=None, end=None):
@@ -1652,6 +1745,7 @@ def safe_config():
         "default_source": config.get("default_source") or "",
         "currency": config.get("currency") or "robux",
         "brl_rate": BRL_PER_1K / 1000.0,
+        "start_with_windows": startup_enabled(),
         "source_colors": list(SOURCE_COLORS),
         "connected": _any_connected(),
         "user": _state.get("user"),
