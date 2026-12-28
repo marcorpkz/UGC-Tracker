@@ -24,15 +24,15 @@
     <div class="source-picker">
       <button id="sourceChip" class="chip">
         <span id="sourceLead" class="src-lead"><span class="dot"></span></span><span id="sourceText" data-i18n="not_connected">Conectar conta</span>
-        <span class="caret">▾</span>
+        <span class="caret"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
       </button>
       <div id="sourceMenu" class="source-menu hidden"></div>
     </div>
-    <button id="refreshBtn" class="btn-accent"><span class="ico">⟳</span><span data-i18n="refresh">Atualizar</span></button>
-    <button id="updateBtn" class="btn-accent hidden"><span class="ico">⭳</span><span data-i18n="update">Atualizar app</span></button>
+    <button id="refreshBtn" class="btn-accent"><span class="ico"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 4 21 9 16 9"/><path d="M20 9A8 8 0 1 0 21 14"/></svg></span><span data-i18n="refresh">Atualizar</span></button>
+    <button id="updateBtn" class="btn-accent hidden"><span class="ico"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span data-i18n="update">Atualizar app</span></button>
     <button id="currencyBtn" class="icon-btn cur-btn" data-i18n-title="cur_toggle" title="Robux / Reais">R$</button>
-    <button id="calendarBtn" class="icon-btn" data-i18n-title="cal_title" title="Calendário de ganhos">📅</button>
-    <button id="settingsBtn" class="icon-btn" title="Configurações">⚙</button>
+    <button id="calendarBtn" class="icon-btn" data-i18n-title="cal_title" title="Calendário de ganhos"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2"/><line x1="16" y1="2.5" x2="16" y2="6.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/></svg></button>
+    <button id="settingsBtn" class="icon-btn" title="Configurações"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
 </header>
 
@@ -108,7 +108,7 @@
               <th data-i18n="col_category">Categoria</th>
               <th data-i18n="col_created">Criado</th>
               <th class="num" data-i18n="col_sales_h">Vendas</th>
-              <th class="num" data-i18n="col_revenue_h">Receita ▾</th>
+              <th class="num col-sorted"><span data-i18n="col_revenue_h">Receita</span><svg class="i caret-sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -138,7 +138,7 @@
 
     <div id="srcStep1">
       <p id="connectHelp" class="muted" data-i18n="connect_help">Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.</p>
-      <div class="warn" data-i18n="connect_warn">⚠ Nunca compartilhe esse cookie com ninguém. Ele dá acesso à sua conta.</div>
+      <div class="warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span data-i18n="connect_warn">Nunca compartilhe esse cookie com ninguém. Ele dá acesso à sua conta.</span></div>
       <textarea id="cookieInput" rows="4" placeholder="_|WARNING:-DO-NOT-SHARE-THIS...|_..."></textarea>
       <div id="connectErr" class="form-err hidden"></div>
       <div class="modal-actions">
@@ -165,11 +165,11 @@
     <div class="cal-top">
       <h3 data-i18n="cal_title">Calendário de ganhos</h3>
       <div class="cal-nav">
-        <button id="calPrev" class="icon-btn" title="◀">‹</button>
+        <button id="calPrev" class="icon-btn" title="Anterior"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
         <span id="calMonth" class="cal-month"></span>
-        <button id="calNext" class="icon-btn" title="▶">›</button>
+        <button id="calNext" class="icon-btn" title="Próximo"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
       </div>
-      <button id="calClose" class="icon-btn" title="Fechar">✕</button>
+      <button id="calClose" class="icon-btn" title="Fechar"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div id="calSummary" class="cal-summary"></div>
     <div id="calWeek" class="cal-week"></div>
@@ -239,7 +239,7 @@
         <h3 id="dtName">—</h3>
         <div id="dtMeta" class="muted"></div>
       </div>
-      <button id="dtClose" class="icon-btn" title="Fechar">✕</button>
+      <button id="dtClose" class="icon-btn" title="Fechar"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div id="dtStats" class="dt-stats"></div>
     <div class="dt-chart-head">

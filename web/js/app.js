@@ -18,7 +18,7 @@ const STR = {
     chart_hint:"passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item",
     range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
-    col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita ▾",
+    col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita",
     feed_title:"Vendas recentes",export:"Exportar CSV",connect_title:"Conectar conta Roblox",
     connect_do:"Conectar",cancel:"Cancelar",settings_title:"Configurações",
     sources_label:"Fontes de vendas",add_source:"+ Adicionar fonte",add_source_title:"Adicionar fonte",
@@ -63,7 +63,7 @@ const STR = {
     m_ticket:"Ticket médio",m_ticket_sub:"por venda",m_gross:"Receita bruta",
     m_fee:"taxa Roblox",m_keep:"você fica com {p}%",m_best:"Melhor dia",
     m_best_empty:"sem vendas no período",m_stale:"Itens parados",
-    m_stale_sub:"sem vender há 30+ dias",m_stale_none:"nenhum 🎉",
+    m_stale_sub:"sem vender há 30+ dias",m_stale_none:"nenhum",
     err_cookie:"Cookie inválido ou expirado",err_group:"Sem acesso ao grupo (precisa de permissão)",
     err_network:"Sem conexão",err_nogroup:"Defina o ID do grupo nas configurações"},
   en:{tagline:"Track your item sales in real time",not_connected:"Connect account",
@@ -73,7 +73,7 @@ const STR = {
     chart_hint:"hover the points for details · double-click a legend to isolate the item",
     range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
-    col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue ▾",feed_title:"Recent sales",
+    col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue",feed_title:"Recent sales",
     export:"Export CSV",connect_title:"Connect Roblox account",connect_do:"Connect",cancel:"Cancel",
     settings_title:"Settings",
     sources_label:"Sales sources",add_source:"+ Add source",add_source_title:"Add source",
@@ -118,7 +118,7 @@ const STR = {
     m_ticket:"Avg price",m_ticket_sub:"per sale",m_gross:"Gross revenue",
     m_fee:"Roblox fee",m_keep:"you keep {p}%",m_best:"Best day",
     m_best_empty:"no sales in range",m_stale:"Stalled items",
-    m_stale_sub:"no sales in 30+ days",m_stale_none:"none 🎉",
+    m_stale_sub:"no sales in 30+ days",m_stale_none:"none",
     err_cookie:"Invalid or expired cookie",err_group:"No access to group (needs permission)",
     err_network:"No connection",err_nogroup:"Set the group ID in settings"}
 };
@@ -132,6 +132,22 @@ const el = (tag,cls,html) => { const e=document.createElement(tag); if(cls)e.cla
 const nf = () => new Intl.NumberFormat(LANG==="pt"?"pt-BR":"en-US");
 const fmt = n => nf().format(Math.round(n||0));
 const RBX = `<svg class="rbx" viewBox="0 0 24 24"><use href="#robux"></use></svg>`;
+
+/* ===== ícones SVG próprios (substituem os emojis; herdam a cor via currentColor) ===== */
+const _SK='fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+const ICO = {
+  crown:`<svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M4.6 19h14.8l1.3-9.4-5 3.6L12 5.6 8.3 13.2l-5-3.6L4.6 19zM4.3 20.3h15.4v1.8H4.3z"/></svg>`,
+  flame:`<svg class="i" viewBox="0 0 16 16" fill="currentColor"><path d="M8 16c3.314 0 6-2 6-5.5 0-1.5-.5-4-2.5-6 .25 1.5-1.25 2-1.25 2C11 4 9 .5 6 0c.357 2 .5 4-2 6-1.25 1-2 2.729-2 4.5C2 14 4.686 16 8 16m0-1c-1.657 0-3-1-3-2.75 0-.75.25-2 1.25-3C6.125 10 7 10.5 7 10.5c-.375-1.25.5-3.25 2-3.5-.179 1-.25 2 1 3 .625.5 1 1.364 1 2.25C11 14 9.657 15 8 15"/></svg>`,
+  trophy:`<svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M18 4V2H6v2H2.5v3A4.5 4.5 0 0 0 7 11.5h.4A5 5 0 0 0 11 14.9V18H8v2h8v-2h-3v-3.1a5 5 0 0 0 3.6-3.4h.4A4.5 4.5 0 0 0 21.5 7V4H18zM4.5 7V6H6v3.3A2.5 2.5 0 0 1 4.5 7zm15 0A2.5 2.5 0 0 1 18 9.3V6h1.5v1z"/></svg>`,
+  starOn:`<svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.6-5 4.3 1.5 6.4L12 16.9 6 19.8l1.5-6.4-5-4.3 6.6-.6L12 2.5z"/></svg>`,
+  starOff:`<svg class="i" viewBox="0 0 24 24" ${_SK}><path d="M12 2.5l2.9 6 6.6.6-5 4.3 1.5 6.4L12 16.9 6 19.8l1.5-6.4-5-4.3 6.6-.6L12 2.5z"/></svg>`,
+  check:`<svg class="i" viewBox="0 0 24 24" ${_SK}><polyline points="20 6 9 17 4 12"/></svg>`,
+  compare:`<svg class="i" viewBox="0 0 24 24" ${_SK}><polyline points="17 2 21 6 17 10"/><line x1="21" y1="6" x2="4" y2="6"/><polyline points="7 14 3 18 7 22"/><line x1="3" y1="18" x2="20" y2="18"/></svg>`,
+  refresh:`<svg class="i" viewBox="0 0 24 24" ${_SK}><polyline points="21 4 21 9 16 9"/><path d="M20 9A8 8 0 1 0 21 14"/></svg>`,
+  close:`<svg class="i" viewBox="0 0 24 24" ${_SK}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  chevU:`<svg class="i" viewBox="0 0 24 24" ${_SK}><polyline points="18 15 12 9 6 15"/></svg>`,
+  chevD:`<svg class="i" viewBox="0 0 24 24" ${_SK}><polyline points="6 9 12 15 18 9"/></svg>`,
+};
 
 // moeda: "robux" mostra o ícone + número; "brl" converte p/ reais (1k = R$40).
 // Os dados sempre ficam em Robux; a conversão é só na exibição.
@@ -148,8 +164,7 @@ function fmtPct(p){
 function deltaChip(pct){
   if(pct==null) return "";
   const up = pct>=0;
-  const arrow = up?"▲":"▼";
-  return `<span class="delta ${up?"up":"down"}">${arrow}${fmtPct(pct)}%</span>`;
+  return `<span class="delta ${up?"up":"down"}">${up?ICO.chevU:ICO.chevD}${fmtPct(pct)}%</span>`;
 }
 // datas "YYYY-MM-DD" (sem hora) o JS lê como UTC; em fuso negativo isso recua
 // um dia na exibição. Aqui forçamos leitura no horário LOCAL. Timestamps com
@@ -622,15 +637,15 @@ function renderCalendar(d){
     const isToday=curMonth && d.today.day===day;
     const cls="cal-cell"+(info?" has":" empty")+(isBest?" best":"")+(isToday?" today":"");
     cells.push(`<div class="${cls}" data-day="${day}">`
-      +(isBest?`<span class="cal-crown">👑</span>`:"")
+      +(isBest?`<span class="cal-crown">${ICO.crown}</span>`:"")
       +`<span class="cal-dnum">${day}</span>`
       +(info?`<span class="cal-dval">${cur()}${cmoney(info.revenue)}</span>`:"")+`</div>`);
   }
   $("#calGrid").innerHTML=cells.join("");
   $("#calDay").classList.add("hidden");       // fecha o detalhe ao trocar de mês
   $("#calFoot").innerHTML=
-    `<span class="cal-streak">🔥 ${t("cal_streak_cur")}: <b>${d.currentStreak} ${t("cal_dword")}</b></span>`
-    +`<span class="cal-streak">🏆 ${t("cal_streak_best")}: <b>${d.bestStreak} ${t("cal_dword")}</b></span>`;
+    `<span class="cal-streak cur">${ICO.flame} ${t("cal_streak_cur")}: <b>${d.currentStreak} ${t("cal_dword")}</b></span>`
+    +`<span class="cal-streak best">${ICO.trophy} ${t("cal_streak_best")}: <b>${d.bestStreak} ${t("cal_dword")}</b></span>`;
 }
 async function openCalDay(day){
   const grid=$("#calGrid");
@@ -757,7 +772,7 @@ function renderSourceMenu(){
       +`<span class="sm-main">${main}</span>`
       +(sub?`<span class="sm-sub">${sub}</span>`:"")
       +(err?`<span class="sm-err" title="!">!</span>`:"")
-      +(active?`<span class="sm-check">✓</span>`:"");
+      +(active?`<span class="sm-check">${ICO.check}</span>`:"");
     it.onclick=onclick;
     box.appendChild(it);
   };
@@ -770,7 +785,7 @@ function renderSourceMenu(){
   box.appendChild(el("div","sm-div"));
   if(srcs.length>1){
     const cmp=el("button","sm-item sm-add",
-      `<span class="sm-add-ico">⇄</span><span class="sm-main">${t("compare_sources")}</span>`);
+      `<span class="sm-add-ico">${ICO.compare}</span><span class="sm-main">${t("compare_sources")}</span>`);
     cmp.onclick=()=>{ closeSourceMenu(); openCompare(); };
     box.appendChild(cmp);
   }
@@ -981,20 +996,20 @@ function renderSourceList(){
     card.innerHTML=
       `<div class="src-top">`
       +`<span class="src-ord">`
-      +`<button class="src-up" data-key="${s.key}" title="${t("src_up")}"${i===0?" disabled":""}>▲</button>`
-      +`<button class="src-down" data-key="${s.key}" title="${t("src_down")}"${i===srcs.length-1?" disabled":""}>▼</button>`
+      +`<button class="src-up" data-key="${s.key}" title="${t("src_up")}"${i===0?" disabled":""}>${ICO.chevU}</button>`
+      +`<button class="src-down" data-key="${s.key}" title="${t("src_down")}"${i===srcs.length-1?" disabled":""}>${ICO.chevD}</button>`
       +`</span>`
       +srcAvatar(s)
       +`<input class="src-label" value="${esc(s.label)}" data-key="${s.key}" maxlength="40">`
-      +`<button class="src-recon${s.error?" err":""}" data-key="${s.key}" title="${t("src_reconnect")}">↻</button>`
-      +`<button class="src-del" data-key="${s.key}" title="${t("src_remove")}">✕</button>`
+      +`<button class="src-recon${s.error?" err":""}" data-key="${s.key}" title="${t("src_reconnect")}">${ICO.refresh}</button>`
+      +`<button class="src-del" data-key="${s.key}" title="${t("src_remove")}">${ICO.close}</button>`
       +`</div>`
       +`<div class="src-bot">`
       +`<span class="src-dot ${dot}"></span><span class="src-sub">${sub}</span>`
       +`<span class="src-gap"></span>`
       +`<button class="src-color" data-key="${s.key}" style="background:${s.color||'#646A72'}" title="${t("src_color")}"></button>`
       +`<button class="src-star${isDef?" on":""}" data-key="${s.key}" title="${t("src_default_tip")}">`
-      +`${isDef?"★":"☆"} ${t("src_default")}</button>`
+      +`${isDef?ICO.starOn:ICO.starOff} ${t("src_default")}</button>`
       +`</div>`;
     box.appendChild(card);
   });

@@ -40,7 +40,28 @@ h2{font-size:15px; font-weight:700; margin:0}
 h3{font-size:18px; font-weight:700; margin:0 0 6px}
 .muted{color:var(--dim); font-size:11px; margin:2px 0 0}
 .hidden{display:none !important}
-.ico{font-size:14px; line-height:1}
+.ico{font-size:14px; line-height:1; display:inline-flex}
+/* ===== ícones SVG próprios ===== */
+.i{display:inline-block; width:16px; height:16px; vertical-align:middle; flex:none}
+.icon-btn .i{width:18px; height:18px}
+.btn-accent .ico .i{width:15px; height:15px}
+.cal-nav .icon-btn .i{width:17px; height:17px}
+.cal-crown .i{width:15px; height:15px; display:block}
+.cal-streak .i{color:var(--accent)}
+.cal-streak.cur .i{width:20px; height:20px}
+.cal-streak.best .i{width:18px; height:18px}
+.sm-check .i{width:15px; height:15px}
+.sm-add-ico .i{width:16px; height:16px}
+.src-recon .i{width:14px; height:14px}
+.src-del .i{width:15px; height:15px}
+.src-up .i,.src-down .i{width:11px; height:11px}
+.src-star .i{width:13px; height:13px}
+.warn .i{width:16px; height:16px; vertical-align:-3px; margin-right:6px}
+.delta .i{width:10px; height:10px; vertical-align:-1px; margin-right:1px}
+.chip .caret{display:inline-flex; align-items:center}
+.chip .caret .i{width:12px; height:12px}
+.col-sorted{white-space:nowrap}
+.caret-sort{width:11px; height:11px; vertical-align:-1px; margin-left:3px; color:var(--dim)}
 
 /* ---- scrollbar ---- */
 .page::-webkit-scrollbar,.table-scroll::-webkit-scrollbar{width:12px}
@@ -82,7 +103,10 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
   width:40px; height:40px; background:var(--elev); color:var(--txt2);
   border:1px solid var(--hair); border-radius:var(--radius-sm); cursor:pointer;
   font-size:16px; transition:background .15s,color .15s;
+  display:inline-flex; align-items:center; justify-content:center;
 }
+.src-up,.src-down,.src-recon,.src-del{
+  display:inline-flex; align-items:center; justify-content:center}
 .icon-btn:hover{background:var(--elev-hi); color:var(--txt)}
 
 /* ---- page ---- */
@@ -436,7 +460,7 @@ td.num{text-align:right}
   animation:calBestPulse 2.2s ease-in-out infinite}
 .cal-cell.best .cal-dnum{color:var(--accent)}
 .cal-cell.best .cal-dval{font-size:13.5px}
-.cal-crown{position:absolute; top:-9px; right:-7px; font-size:15px; line-height:1;
+.cal-crown{position:absolute; top:-9px; right:-7px; line-height:1; color:var(--accent);
   filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); animation:calCrown 2.2s ease-in-out infinite}
 @keyframes calBestPulse{
   0%,100%{box-shadow:0 0 0 1px var(--accent) inset, 0 0 8px rgba(47,200,150,.22)}
@@ -450,7 +474,8 @@ td.num{text-align:right}
 .cal-dval{display:flex; align-items:center; gap:3px; font-size:12.5px; font-weight:800; color:var(--accent)}
 .cal-dval .rbx{width:11px; height:11px}
 .cal-foot{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px}
-.cal-streak{background:var(--elev); border:1px solid var(--hair); border-radius:999px;
+.cal-streak{display:inline-flex; align-items:center; gap:6px;
+  background:var(--elev); border:1px solid var(--hair); border-radius:999px;
   padding:6px 12px; font-size:12.5px; color:var(--txt2)}
 .cal-streak b{color:var(--txt)}
 
