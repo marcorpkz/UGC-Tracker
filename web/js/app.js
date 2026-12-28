@@ -51,6 +51,9 @@ const STR = {
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",test_notify:"Testar notificação",start_windows:"Abrir junto com o Windows",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
     tab_sources:"Fontes",tab_notif:"Notificações",tab_appear:"Aparência",tab_general:"Geral",
+    share_title:"Compartilhar card",share_heading:"Cartão para compartilhar",share_help:"Uma imagem com as suas stats do período e fonte selecionados.",
+    share_copy:"Copiar imagem",share_save:"Salvar PNG",share_copied:"Imagem copiada!",share_saved:"Imagem salva",share_no_data:"Conecte uma conta primeiro",
+    sc_revenue:"Receita",sc_sales:"Vendas",sc_items:"Itens",sc_avg:"Ticket médio",sc_top:"Item campeão",
     daily_summary:"Resumo diário",summary_preview:"Ver resumo de hoje",summary_today:"Resumo de hoje",summary_none:"Nenhuma venda hoje ainda",
     notify_msg_label:"Mensagem da notificação",notify_msg_hint:"Use {item} e {amount} · vazio = padrão",
     notify_sound_label:"Som da notificação",sound_pick:"Escolher .wav…",sound_reset:"Padrão",sound_default:"(som padrão)",theme_custom:"Personalizada",
@@ -111,6 +114,9 @@ const STR = {
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",test_notify:"Test notification",start_windows:"Start with Windows",theme:"Theme",language:"Language",disconnect:"Disconnect",
     tab_sources:"Sources",tab_notif:"Notifications",tab_appear:"Appearance",tab_general:"General",
+    share_title:"Share card",share_heading:"Shareable card",share_help:"An image with your stats for the selected period and source.",
+    share_copy:"Copy image",share_save:"Save PNG",share_copied:"Image copied!",share_saved:"Image saved",share_no_data:"Connect an account first",
+    sc_revenue:"Revenue",sc_sales:"Sales",sc_items:"Items",sc_avg:"Avg price",sc_top:"Top item",
     daily_summary:"Daily summary",summary_preview:"See today's summary",summary_today:"Today's summary",summary_none:"No sales yet today",
     notify_msg_label:"Notification message",notify_msg_hint:"Use {item} and {amount} · empty = default",
     notify_sound_label:"Notification sound",sound_pick:"Choose .wav…",sound_reset:"Default",sound_default:"(default sound)",theme_custom:"Custom",
@@ -757,6 +763,107 @@ function notifySales(sales){
   // o som de venda toca no backend (play_sale_sound), respeitando a opção "Som"
 }
 
+/* =============================== cartão compartilhável ===================== */
+const FFAM = "'Segoe UI',system-ui,-apple-system,sans-serif";
+function hexA(hex, a){
+  const n=parseInt(String(hex).replace("#",""),16);
+  return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+}
+function rrect(x,px,py,w,h,r){
+  x.beginPath(); x.moveTo(px+r,py);
+  x.arcTo(px+w,py,px+w,py+h,r); x.arcTo(px+w,py+h,px,py+h,r);
+  x.arcTo(px,py+h,px,py,r); x.arcTo(px,py,px+w,py,r); x.closePath();
+}
+function periodLabel(){
+  if(period==="custom") return (customStart&&customEnd)
+    ? fmtDate(customStart)+" – "+fmtDate(customEnd) : t("p_custom");
+  return {today:t("p_today"),"7d":t("p_7d"),"30d":t("p_30d"),all:t("range_all")}[period]||"";
+}
+function cardAmount(v){ return CUR==="brl" ? "R$ "+brlFmt().format((v||0)*BRL_RATE) : fmt(v); }
+
+function drawShareCard(cv){
+  const W=1080,H=1080,P=84; cv.width=W; cv.height=H;
+  const x=cv.getContext("2d");
+  const cs=getComputedStyle(document.documentElement);
+  const ac=(cs.getPropertyValue("--accent").trim())||"#2FC896";
+  const acH=(cs.getPropertyValue("--accent-hi").trim())||ac;
+  const kp=(lastData&&lastData.kpis)||{}, hl=(lastData&&lastData.highlights)||{},
+        mt=(lastData&&lastData.metrics)||{};
+  // fundo + brilho do tema
+  x.fillStyle="#0A0B0D"; x.fillRect(0,0,W,H);
+  const g=x.createRadialGradient(W*0.5,-120,80,W*0.5,-120,1000);
+  g.addColorStop(0,hexA(ac,0.34)); g.addColorStop(1,"rgba(0,0,0,0)");
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.strokeStyle=hexA(ac,0.5); x.lineWidth=3; rrect(x,15,15,W-30,H-30,34); x.stroke();
+  // marca
+  x.textAlign="left"; x.textBaseline="alphabetic";
+  x.font=`800 50px ${FFAM}`; x.fillStyle="#F3F5F7"; x.fillText("UGC Tracker ",P,P+46);
+  const bw=x.measureText("UGC Tracker ").width;
+  x.fillStyle=ac; x.fillText("45s",P+bw,P+46);
+  x.font=`600 30px ${FFAM}`; x.fillStyle="#8B929B"; x.fillText(activeSourceLabel(),P,P+92);
+  // período (badge à direita)
+  const pl=periodLabel();
+  if(pl){
+    x.font=`700 28px ${FFAM}`;
+    const pw=x.measureText(pl).width,padx=26,bh=54,bx=W-P-pw-padx*2,by=P+2;
+    x.fillStyle=hexA(ac,0.14); rrect(x,bx,by,pw+padx*2,bh,27); x.fill();
+    x.strokeStyle=hexA(ac,0.5); x.lineWidth=2; rrect(x,bx,by,pw+padx*2,bh,27); x.stroke();
+    x.fillStyle=acH; x.fillText(pl,bx+padx,by+37);
+  }
+  // hero: receita
+  x.textAlign="center";
+  x.font=`700 34px ${FFAM}`; x.fillStyle="#8B929B";
+  x.fillText((CUR==="brl"?t("sc_revenue")+" (R$)":t("sc_revenue")).toUpperCase(),W/2,360);
+  x.font=`800 148px ${FFAM}`; x.fillStyle="#F3F5F7"; x.fillText(cardAmount(kp.revenue),W/2,502);
+  if(CUR!=="brl"){ x.font=`700 40px ${FFAM}`; x.fillStyle=ac; x.fillText("Robux",W/2,562); }
+  // tiles
+  const tiles=[{v:fmt(kp.sales),l:t("sc_sales")},{v:fmt(kp.items),l:t("sc_items")},
+               {v:cardAmount(mt.avg),l:t("sc_avg")}];
+  const ty=636,th=170,gap=28,tw=(W-P*2-gap*2)/3;
+  tiles.forEach((tl,i)=>{
+    const tx=P+i*(tw+gap);
+    x.fillStyle="#13161B"; rrect(x,tx,ty,tw,th,22); x.fill();
+    x.strokeStyle="#242A32"; x.lineWidth=2; rrect(x,tx,ty,tw,th,22); x.stroke();
+    x.textAlign="center";
+    x.font=`800 52px ${FFAM}`; x.fillStyle="#F3F5F7"; x.fillText(tl.v,tx+tw/2,ty+86);
+    x.font=`700 24px ${FFAM}`; x.fillStyle="#8B929B"; x.fillText(tl.l.toUpperCase(),tx+tw/2,ty+134);
+  });
+  // item campeão
+  const top=hl.grossing||hl.selling, by2=ty+th+40, bh2=150;
+  x.fillStyle=hexA(ac,0.10); rrect(x,P,by2,W-P*2,bh2,24); x.fill();
+  x.strokeStyle=hexA(ac,0.4); x.lineWidth=2; rrect(x,P,by2,W-P*2,bh2,24); x.stroke();
+  x.textAlign="left";
+  x.font=`700 24px ${FFAM}`; x.fillStyle=ac; x.fillText(t("sc_top").toUpperCase(),P+40,by2+46);
+  x.font=`800 44px ${FFAM}`; x.fillStyle="#F3F5F7";
+  let nm=top&&top.name?top.name:"—", maxw=W-P*2-80, cut=false;
+  while(x.measureText(nm).width>maxw && nm.length>4){ nm=nm.slice(0,-1); cut=true; }
+  if(cut) nm=nm.slice(0,-1)+"…";
+  x.fillText(nm,P+40,by2+100);
+  if(top){ x.font=`700 28px ${FFAM}`; x.fillStyle="#8B929B";
+    x.fillText("+"+cardAmount(top.revenue)+(CUR==="brl"?"":" Robux"),P+40,by2+138); }
+  // rodapé
+  x.textAlign="center"; x.font=`600 25px ${FFAM}`; x.fillStyle="#6B727B";
+  x.fillText("UGC Tracker 45s",W/2,H-42);
+}
+
+function openShareCard(){
+  if(!cfg||!cfg.connected||!lastData){ toast(t("share_title"),t("share_no_data")); return; }
+  drawShareCard($("#shareCanvas"));
+  openModal("#shareModal");
+}
+async function saveShareCard(){
+  const data=$("#shareCanvas").toDataURL("image/png");
+  const r=await api("save_card_png", data);
+  if(r&&r.ok) toast(t("share_title"), t("share_saved"));
+}
+async function copyShareCard(){
+  try{
+    const blob=await new Promise(res=>$("#shareCanvas").toBlob(res,"image/png"));
+    await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]);
+    toast(t("share_title"), t("share_copied"));
+  }catch(e){ saveShareCard(); }   // sem clipboard de imagem: cai pro salvar
+}
+
 function showDisconnected(){
   renderKpis(null); renderHighlights(null); renderMetrics(null);
   renderTable([]); renderFeed([]);
@@ -1161,6 +1268,10 @@ function wire(){
   $("#srcAdd").onclick=srcAdd;
   $("#compareClose").onclick=()=>closeModal("#compareModal");
   $("#currencyBtn").onclick=toggleCurrency;
+  $("#shareBtn").onclick=openShareCard;
+  $("#shareClose").onclick=()=>closeModal("#shareModal");
+  $("#shareSave").onclick=saveShareCard;
+  $("#shareCopy").onclick=copyShareCard;
   $("#calendarBtn").onclick=openCalendar;
   $("#calClose").onclick=()=>closeModal("#calendarModal");
   $("#calPrev").onclick=()=>calShift(-1);
@@ -1348,6 +1459,7 @@ function mock(method, args){
   if(method==="reset_sound") return {ok:true,sound_name:""};
   if(method==="preview_daily_summary") return {ok:true,sales:7,revenue:1680,top:"Dark Red Cross Beanie",
     title:"Resumo de hoje 📊",body:"7 vendas · +1.680 Robux · 🔥 Dark Red Cross Beanie"};
+  if(method==="save_card_png") return {ok:true,path:"mock.png"};
   if(method==="calendar_month"){
     const y=args[0], m=args[1];
     const ndays=new Date(y,m,0).getDate();

@@ -90,6 +90,30 @@ class Api:
     def preview_daily_summary(self):
         return core.preview_daily_summary()
 
+    def save_card_png(self, data_url):
+        """Salva o cartao compartilhavel (dataURL PNG) via dialogo de salvar."""
+        try:
+            import base64
+            if "," in data_url:
+                data_url = data_url.split(",", 1)[1]
+            raw = base64.b64decode(data_url)
+            win = webview.windows[0] if webview.windows else None
+            if not win:
+                return {"ok": False, "reason": "no_window"}
+            res = win.create_file_dialog(
+                webview.SAVE_DIALOG, save_filename="ugc-tracker-45s.png",
+                file_types=("PNG (*.png)",))
+            if not res:
+                return {"ok": False, "reason": "cancelled"}
+            path = res if isinstance(res, str) else res[0]
+            if not path.lower().endswith(".png"):
+                path += ".png"
+            with open(path, "wb") as f:
+                f.write(raw)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            return {"ok": False, "reason": str(e)}
+
     def set_active(self, key):
         return core.set_active(key)
 

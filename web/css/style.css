@@ -301,6 +301,12 @@ td.num{text-align:right}
 .general-disconnect{margin-top:22px; padding-top:16px; border-top:1px solid var(--hairline)}
 .modal-settings .modal-actions{flex:none}
 
+/* ---- cartão compartilhável ---- */
+.modal-share{width:min(460px,94vw)}
+.share-preview{margin:14px 0; display:flex; justify-content:center}
+.share-preview canvas{width:100%; max-width:360px; height:auto; border-radius:14px;
+  border:1px solid var(--hair); box-shadow:var(--shadow); display:block}
+
 /* ---- detalhe do item ---- */
 .clickable{cursor:pointer}
 .dt-head{display:flex; align-items:center; gap:14px}
