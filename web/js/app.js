@@ -50,6 +50,7 @@ const STR = {
     src_none_picked:"Selecione ao menos uma conta ou grupo",src_empty:"Nenhuma fonte ainda",
     interval:"Atualização automática (min)",auto_refresh:"Atualizar sozinho",
     sound:"Som em novas vendas",toast:"Notificações",test_notify:"Testar notificação",start_windows:"Abrir junto com o Windows",theme:"Tema",language:"Idioma",disconnect:"Desconectar",
+    daily_summary:"Resumo diário",summary_preview:"Ver resumo de hoje",summary_today:"Resumo de hoje",summary_none:"Nenhuma venda hoje ainda",
     notify_msg_label:"Mensagem da notificação",notify_msg_hint:"Use {item} e {amount} · vazio = padrão",
     notify_sound_label:"Som da notificação",sound_pick:"Escolher .wav…",sound_reset:"Padrão",sound_default:"(som padrão)",theme_custom:"Personalizada",
     connect_help:"Cole o seu cookie <b>.ROBLOSECURITY</b>. Ele é guardado criptografado só no seu PC (DPAPI) e enviado apenas ao Roblox oficial.",
@@ -108,6 +109,7 @@ const STR = {
     src_none_picked:"Select at least one account or group",src_empty:"No sources yet",
     interval:"Auto refresh (min)",auto_refresh:"Auto refresh",
     sound:"Sound on new sales",toast:"Notifications",test_notify:"Test notification",start_windows:"Start with Windows",theme:"Theme",language:"Language",disconnect:"Disconnect",
+    daily_summary:"Daily summary",summary_preview:"See today's summary",summary_today:"Today's summary",summary_none:"No sales yet today",
     notify_msg_label:"Notification message",notify_msg_hint:"Use {item} and {amount} · empty = default",
     notify_sound_label:"Notification sound",sound_pick:"Choose .wav…",sound_reset:"Default",sound_default:"(default sound)",theme_custom:"Custom",
     connect_help:"Paste your <b>.ROBLOSECURITY</b> cookie. It's stored encrypted on your PC only (DPAPI) and sent only to official Roblox.",
@@ -723,6 +725,8 @@ async function loadDashboard(alert=false, refetch=true){
   }
   applyDashboard(d);
   if(alert && d.newSales && d.newSales.length) notifySales(d.newSales);
+  if(alert && d.dailySummary && cfg && cfg.toast)
+    toast(d.dailySummary.title, d.dailySummary.body);
 }
 
 /* auto-refresh periódico */
@@ -1012,6 +1016,7 @@ function openSettings(){
   $("#autoRefresh").checked=!!cfg.auto_refresh;
   $("#soundToggle").checked=!!cfg.sound;
   $("#toastToggle").checked=!!cfg.toast;
+  $("#dailySummaryToggle").checked=!!cfg.daily_summary;
   $("#startupToggle").checked=!!cfg.start_with_windows;
   $("#notifyMsgInput").value=cfg.notify_msg||"";
   renderSoundName();
@@ -1064,7 +1069,8 @@ async function saveSettings(){
   if(labels.length) await api("rename_sources", labels);
   const patch={interval:parseInt($("#intervalInput").value)||5,
     auto_refresh:$("#autoRefresh").checked, sound:$("#soundToggle").checked,
-    toast:$("#toastToggle").checked, language:lang, theme:themePick,
+    toast:$("#toastToggle").checked, daily_summary:$("#dailySummaryToggle").checked,
+    language:lang, theme:themePick,
     accent:accentPick, notify_msg:$("#notifyMsgInput").value.trim()};
   cfg=await api("save_settings", patch);
   applyLang(cfg.language); applyTheme(cfg.theme, cfg.accent||""); renderSourceChip();
@@ -1208,6 +1214,14 @@ function wire(){
                             :"Notificações indisponíveis neste sistema");
     toast(t("test_notify"), msg);
   };
+  $("#previewSummaryBtn").onclick=async()=>{
+    const r=await api("preview_daily_summary");
+    if(r&&r.ok) toast(t("summary_today"),
+      r.sales ? r.body : t("summary_none"));
+    else toast(t("summary_today"),
+      LANG==="en"?"Notifications unavailable on this system"
+                 :"Notificações indisponíveis neste sistema");
+  };
   $("#startupToggle").onchange=async(e)=>{
     const want=e.target.checked;
     const r=await api("set_startup", want);
@@ -1289,7 +1303,7 @@ function mockCfg(extra){
   return {language:"pt",theme:"green",auto_refresh:true,interval:5,sound:true,toast:true,
     webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
     active_source:"all",default_source:"",currency:"robux",brl_rate:0.04,
-    start_with_windows:false,accent:"",notify_msg:"",sound_file:"",sound_name:"",
+    start_with_windows:false,accent:"",notify_msg:"",sound_file:"",sound_name:"",daily_summary:true,
     sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
     user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
 }
@@ -1319,6 +1333,8 @@ function mock(method, args){
   if(method==="set_startup") return {ok:true,enabled:!!args[0]};
   if(method==="pick_sound") return {ok:true,sound_name:"meu_som.wav"};
   if(method==="reset_sound") return {ok:true,sound_name:""};
+  if(method==="preview_daily_summary") return {ok:true,sales:7,revenue:1680,top:"Dark Red Cross Beanie",
+    title:"Resumo de hoje 📊",body:"7 vendas · +1.680 Robux · 🔥 Dark Red Cross Beanie"};
   if(method==="calendar_month"){
     const y=args[0], m=args[1];
     const ndays=new Date(y,m,0).getDate();
@@ -1400,5 +1416,5 @@ function mockDash(){
       stale:{count:1,items:[{name:"Black spiky horns cap",assetId:1005,
         lastSale:dates[10]+"T12:00:00Z",days:40,sales:8,revenue:420}]}},
     highlights:{selling:top[0],grossing:top[4]},top,feed,chart:{dates,series},
-    sourcesSplit:split,newSales:[]};
+    sourcesSplit:split,newSales:[],dailySummary:null};
 }

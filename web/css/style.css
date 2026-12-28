@@ -307,7 +307,8 @@ td.num{text-align:right}
 .toggles{display:flex; flex-direction:column; gap:10px; margin-top:14px}
 .toggle{display:flex; align-items:center; gap:10px; color:var(--txt2); cursor:pointer}
 .toggle input{width:16px; height:16px; accent-color:var(--accent)}
-.test-notify{margin-top:10px; padding:6px 12px; font-size:12px; align-self:flex-start}
+.test-notify-row{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+.test-notify-row .ghost-btn{padding:6px 12px; font-size:12px}
 .form-err{color:var(--neg); font-size:12px; margin-top:8px}
 .modal-actions{display:flex; justify-content:flex-end; gap:10px; margin-top:18px}
 .modal-actions.spread{justify-content:space-between; align-items:center}

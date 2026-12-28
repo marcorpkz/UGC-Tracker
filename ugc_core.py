@@ -15,11 +15,11 @@ import time
 import sqlite3
 import threading
 import subprocess
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 
 import requests
 
-APP_VERSION = "2.15.0"
+APP_VERSION = "2.16.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -153,6 +153,8 @@ DEFAULT_CONFIG = {
     "interval": 5,
     "sound": True,
     "toast": True,
+    "daily_summary": True,    # notificacao com o resumo do dia que terminou
+    "last_summary_date": "",  # ultima data (YYYY-MM-DD) ja resumida; controle interno
     "webhook_url": "",
 }
 
@@ -1170,6 +1172,88 @@ def test_notification():
     return {"ok": True}
 
 
+# =========================== resumo diário ==================================
+
+def _day_stats(records, day):
+    """Totais de um único dia (objeto date, horário local)."""
+    sales = revenue = 0
+    per_item = {}
+    for r in records:
+        if r["created"].astimezone().date() == day:
+            sales += 1
+            revenue += r["amount"]
+            per_item[r["item"]] = per_item.get(r["item"], 0) + r["amount"]
+    top = max(per_item.items(), key=lambda kv: kv[1])[0] if per_item else ""
+    return sales, revenue, top
+
+
+def _summary_body(sales, revenue, top, pt):
+    if not sales:
+        return "Nenhuma venda." if pt else "No sales."
+    rev = f"{revenue:,}".replace(",", ".") if pt else f"{revenue:,}"
+    unit = "venda" if sales == 1 else "vendas"
+    body = (f"{sales} {unit} · +{rev} Robux" if pt
+            else f"{sales} sale{'' if sales == 1 else 's'} · +{rev} Robux")
+    if top:
+        body += f" · 🔥 {top}"
+    return body
+
+
+def _fire_summary(day, label_today=False):
+    """Mostra a notificação de resumo de um dia (toast + som) e devolve o payload."""
+    records = _state.get("records") or []
+    sales, revenue, top = _day_stats(records, day)
+    pt = config.get("language") != "en"
+    if label_today:
+        title = "Resumo de hoje 📊" if pt else "Today's summary 📊"
+    else:
+        title = "Resumo de ontem 📊" if pt else "Yesterday's summary 📊"
+    body = _summary_body(sales, revenue, top, pt)
+    show_windows_notification(title, body)
+    if config.get("sound"):
+        play_sale_sound()
+    return {"sales": sales, "revenue": revenue, "top": top,
+            "title": title, "body": body}
+
+
+def maybe_daily_summary():
+    """Chamado nos refresh ao vivo: se virou o dia desde o último resumo,
+    notifica o resumo do dia que terminou. Devolve o payload ou None."""
+    if not config.get("daily_summary"):
+        return None
+    today = datetime.now().astimezone().date()
+    last = config.get("last_summary_date") or ""
+    if not last:  # 1ª vez: não resume dias anteriores ao recurso; começa amanhã
+        config["last_summary_date"] = today.isoformat()
+        save_config()
+        return None
+    try:
+        last_d = date.fromisoformat(last)
+    except ValueError:
+        last_d = today
+    yesterday = today - timedelta(days=1)
+    if yesterday <= last_d:
+        return None
+    config["last_summary_date"] = yesterday.isoformat()
+    save_config()
+    records = _state.get("records") or []
+    sales, _, _ = _day_stats(records, yesterday)
+    if not sales:          # não incomoda com "0 vendas"; só avança a data
+        return None
+    return _fire_summary(yesterday)
+
+
+def preview_daily_summary():
+    """Mostra agora o resumo de HOJE (botão de teste nas Configurações)."""
+    if sys.platform != "win32":
+        return {"ok": False, "reason": "not_windows"}
+    register_notification_app()
+    today = datetime.now().astimezone().date()
+    out = _fire_summary(today, label_today=True)
+    out["ok"] = True
+    return out
+
+
 # ======================= iniciar junto com o Windows ========================
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -1257,6 +1341,7 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
         return {"error": "not_connected"}
 
     new_sales = []
+    daily_summary = None
     if refetch or not _state.get("records"):
         err = refresh_all()
         if err:
@@ -1273,6 +1358,8 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
                 "item": r["item"], "amount": r["amount"], "buyer": r["buyer"],
                 "thumb": thumbs.get(r["item_id"]) if r["item_id"] else None,
             } for r in sorted(new_records, key=lambda x: x["created"])]
+        if alert:
+            daily_summary = maybe_daily_summary()
 
     records = _state.get("records") or []
     pending = _state.get("pending", 0)
@@ -1334,6 +1421,7 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
         "chart": _chart_data(records),
         "sourcesSplit": split,
         "newSales": new_sales,
+        "dailySummary": daily_summary,
     }
 
 
@@ -1783,6 +1871,7 @@ def safe_config():
         "currency": config.get("currency") or "robux",
         "brl_rate": BRL_PER_1K / 1000.0,
         "accent": config.get("accent") or "",
+        "daily_summary": bool(config.get("daily_summary", True)),
         "notify_msg": config.get("notify_msg") or "",
         "sound_file": config.get("sound_file") or "",
         "sound_name": os.path.basename(config["sound_file"]) if config.get("sound_file") else "",
@@ -1800,7 +1889,7 @@ def set_config(patch):
     for k in ("language", "theme", "webhook_url"):
         if k in patch and isinstance(patch[k], str):
             config[k] = patch[k]
-    for k in ("auto_refresh", "sound", "toast"):
+    for k in ("auto_refresh", "sound", "toast", "daily_summary"):
         if k in patch and isinstance(patch[k], bool):
             config[k] = patch[k]
     if "accent" in patch and isinstance(patch["accent"], str):

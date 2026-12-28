@@ -87,6 +87,9 @@ class Api:
     def reset_sound(self):
         return core.set_sound_file("")
 
+    def preview_daily_summary(self):
+        return core.preview_daily_summary()
+
     def set_active(self, key):
         return core.set_active(key)
 
