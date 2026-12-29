@@ -18,46 +18,80 @@ by 45s · [@desnorte](https://www.roblox.com/users/10941553896/profile)
 ---
 
 The Roblox dashboard only refreshes item sales **once a day**. **UGC Tracker 45s** reads
-your own sales history straight from Roblox and shows everything **whenever you want**, with
-charts, item thumbnails, a top-items ranking and an alert on every new sale.
+your own sales history straight from Roblox and shows everything **whenever you want** — charts,
+item thumbnails, a top-items ranking, an earnings calendar, milestones, shareable cards and an
+alert on every new sale.
 
 ## Features
 
+**Dashboard**
 - **Refresh whenever you want** — a refresh button plus auto-refresh every X minutes.
-- **Period KPIs** — sales, net revenue (Robux), pending balance and items sold, each compared
-  to the previous period. Switch between **Today**, **7 days** and **30 days**.
-- **Revenue chart** — multi-series (total + your top items) with a hover tooltip, grouping by
-  **Day / Week / Month** and **7d / 14d / 30d / All** ranges; double-click a legend to isolate one item.
-- **Top items** — ranked by revenue, with the item thumbnail, a bar and the sales count.
-- **Recent sales** — a live feed with the item thumbnail, buyer, time and whether it's pending.
-- **Real pending balance** — the "Pending Robux" value straight from your Revenue summary, the
-  same number Roblox shows.
-- **Sale alerts** — an on-screen toast, a sound and, if you want, a message to your
-  **Discord webhook**.
-- **Account or group** — reads sales from your account or from a group whose finances you can see.
-- **Export CSV** — take your sales into a spreadsheet.
-- **Auto-update** — the app tells you when a new version is out and updates itself in one click.
-- **English and Portuguese.**
+- **Period KPIs** — balance, pending balance, net revenue (Robux), sales and items sold, each
+  compared to the previous period. Switch between **Today**, **7 days**, **30 days**, **All** or a
+  **custom date range**.
+- **Highlights & metrics** — top-selling and top-grossing item, average price, gross revenue with
+  the Roblox fee and your keep %, your best day, and a heads-up on items that stalled (no sales in 30+ days).
+- **Revenue chart** — multi-series (total + your top items) with a hover tooltip. Toggle between
+  **Robux** and **sales**, group by **Day / Week / Month**, pick **7d / 14d / 30d / All**, and
+  double-click a legend to isolate one item.
+- **Top items** — ranked by revenue, with the thumbnail, sales count and change vs. the previous period.
+- **Recent sales** — a live feed with the item thumbnail, buyer, time and whether it's still pending.
+
+**Multiple sources**
+- Track your **account and the groups you manage** at the same time. See the combined view or one
+  source alone, give each a color, set a default and reorder them. A **split-by-source** bar shows how
+  much each one brings in.
+- **Robux ⇄ R$** — one click flips every value between Robux and Brazilian Reais (rate is configurable).
+
+**Earnings calendar**
+- A month-by-month calendar of what you made each day, with your **best day**, **current streak** and
+  **best streak**. Browse past months and, once a month closes, **share it** as a 1080×1080 card.
+
+**Milestones & achievements**
+- 42 achievements across revenue, sales, items, buyers, selling days, best day and group members, each
+  with a progress bar. Filter by category and **share** a single achievement or a summary card.
+
+**Shareable cards**
+- Turn the stats for the selected period and source into a clean 1080×1080 image — **save it as PNG**
+  or **copy it** to the clipboard — matching your chosen accent color.
+
+**Alerts & notifications**
+- An on-screen toast, a sound and, if you want, a message to your **Discord webhook** on every new sale.
+- A **daily summary** when the day turns over (sales, Robux and the day's best item).
+- Make it yours: **custom accent color**, **custom notification message** (`{item}` / `{amount}`) and
+  your own **notification sound** (`.wav`).
+
+**More**
+- **Real pending balance** straight from your Revenue summary — the same number Roblox shows.
+- **Export CSV**, **start with Windows**, **English / Português**, and **one-click auto-update**.
 
 ## Screenshots
 
 <div align="center">
 
-**Revenue chart** — total plus your top items, with a hover tooltip and 7d / 14d / 30d / All ranges.
+**Revenue chart** — total plus your top items, with a hover tooltip, Robux/sales toggle and day/week/month grouping.
 
 <img src="docs/screenshots/02-chart.jpg" width="880" alt="Revenue chart with tooltip">
-
-**Group by day, week or month** — double-click a legend item to see it alone.
-
-<img src="docs/screenshots/04-chart-monthly.jpg" width="880" alt="Revenue chart grouped by month">
 
 **Top items & recent sales** — ranking with thumbnails and a live sales feed.
 
 <img src="docs/screenshots/03-table-feed.jpg" width="880" alt="Top items and recent sales">
 
-**Settings** — account or group, auto-refresh, notifications and language.
+**Earnings calendar** — what you made each day, best day, streaks, and a shareable month card.
 
-<img src="docs/screenshots/05-settings.jpg" width="560" alt="Settings">
+<img src="docs/screenshots/05-calendar.jpg" width="820" alt="Earnings calendar">
+
+**Milestones & achievements** — 42 goals with progress, category tabs and sharing.
+
+<img src="docs/screenshots/04-achievements.jpg" width="620" alt="Milestones and achievements">
+
+**Shareable card** — your period stats as a 1080×1080 image to save or copy.
+
+<img src="docs/screenshots/07-share.jpg" width="560" alt="Shareable stats card">
+
+**Settings** — sources, notifications, appearance and general, in tabs.
+
+<img src="docs/screenshots/06-settings.jpg" width="620" alt="Settings">
 
 </div>
 
@@ -84,13 +118,13 @@ That's why the app uses **your** account session code (the `.ROBLOSECURITY` cook
 2. Press **F12** to open the Developer Tools.
 3. Go to the **Application** tab → **Cookies** → `https://www.roblox.com`.
 4. Find the **`.ROBLOSECURITY`** cookie and copy its whole **value**.
-5. In the app, click **Connect account**, paste the value and click **Connect**.
+5. In the app, click **Add source**, paste the value and continue.
 
-That's it. The app will show your sales and keep refreshing on its own. If the code expires
-(when you log out or change your password), just connect again.
+Then pick what to track with that account — your **personal items** and/or any **groups** whose
+finances you can see. Add more sources the same way, and switch or combine them from the source menu
+at the top. If a code expires (when you log out or change your password), just add the source again.
 
-> If your items live in a **group**, go to **Settings → Sales source → Group**, enter the
-> **group ID** and use an account with permission to see the group's finances.
+> For a group, use an account with permission to see the group's finances.
 
 ## Download
 
@@ -134,20 +168,29 @@ MIT · © 2026 45s
 **[⬇ Baixar para Windows](https://github.com/marcorpkz/UGC-Tracker/releases)** · **[📖 Tutorial (em inglês)](TUTORIAL.md)**
 
 O painel do Roblox só atualiza as vendas uma vez por dia. Este app lê o seu próprio histórico
-de vendas direto do Roblox e mostra tudo **na hora que você quiser**, com gráfico, imagens dos
-itens, ranking e aviso a cada venda nova.
+de vendas direto do Roblox e mostra tudo **na hora que você quiser**: gráfico, imagens dos itens,
+ranking, calendário de ganhos, conquistas, cartões para compartilhar e aviso a cada venda nova.
 
 ### Recursos
 
 - **Atualiza quando você quiser** — botão de atualizar e atualização automática a cada X minutos.
-- **Indicadores do período** — vendas, receita líquida (Robux), saldo a liberar e itens vendidos,
-  comparando com o período anterior. Alterne entre **Hoje**, **7 dias** e **30 dias**.
-- **Gráfico de receita por dia** — multi-série: o total e os seus itens mais vendidos, dia a dia.
-- **Itens mais vendidos** — ranking por receita, com a imagem do item, barra e nº de vendas.
-- **Vendas recentes** — feed com imagem do item, comprador, horário e se está a liberar.
-- **Saldo a liberar real** — o "Pending Robux" vindo do resumo de receita, igual ao do Roblox.
-- **Avisos a cada venda** — na tela, som e, se quiser, no seu **webhook do Discord**.
-- **Conta ou grupo**, **Exportar CSV**, **auto-update** e **português/inglês**.
+- **Indicadores do período** — saldo, saldo a liberar, receita líquida (Robux), vendas e itens
+  vendidos, comparando com o período anterior. **Hoje**, **7 dias**, **30 dias**, **Tudo** ou
+  **período personalizado**.
+- **Destaques e métricas** — item mais vendido e que mais fatura, preço médio, receita bruta com a
+  taxa do Roblox e o quanto você fica, melhor dia e aviso de itens parados (30+ dias sem venda).
+- **Gráfico de receita** — multi-série (total + itens top), com tooltip, alternância **Robux/Vendas**
+  e agrupamento por **Dia / Semana / Mês**; duplo clique na legenda isola o item.
+- **Itens mais vendidos** e **feed de vendas recentes** com imagem, comprador e horário.
+- **Várias fontes** — sua conta e os grupos que você gerencia juntos ou separados, cada um com cor,
+  divisão por fonte e **Robux ⇄ R$**.
+- **Calendário de ganhos** — quanto rendeu por dia, melhor dia, sequências (streaks) e, quando o mês
+  fecha, **compartilhar o mês** num cartão.
+- **Marcos e conquistas** — 42 conquistas com progresso, abas por categoria e **compartilhar**.
+- **Cartão compartilhável** — as stats do período viram uma imagem 1080×1080 pra salvar ou copiar.
+- **Avisos a cada venda** (tela, som e **webhook do Discord**), **resumo diário**, **cor de destaque**,
+  **mensagem** e **som** de notificação personalizados.
+- **Saldo a liberar real**, **Exportar CSV**, **abrir com o Windows**, **PT/EN** e **auto-update**.
 
 ### Como conectar
 
@@ -158,7 +201,8 @@ próprias vendas**. Ele fica guardado **só no seu computador**, criptografado p
 1. Abra o **[roblox.com](https://www.roblox.com)** logado na conta dos seus itens e aperte **F12**.
 2. Vá em **Application → Cookies → `https://www.roblox.com`**.
 3. Copie o **valor** do cookie **`.ROBLOSECURITY`**.
-4. No app, clique em **Conectar conta**, cole o valor e clique em **Conectar**.
+4. No app, clique em **Adicionar fonte**, cole o valor e continue. Depois escolha o que rastrear
+   (sua conta e/ou grupos). Você pode adicionar quantas fontes quiser e alterná-las no menu do topo.
 
 > ⚠️ **Nunca compartilhe o seu `.ROBLOSECURITY`.** Ele dá acesso à sua conta. Se desconfiar,
 > troque a senha no Roblox (isso invalida o código).

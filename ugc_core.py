@@ -2130,11 +2130,22 @@ def download_update(url, size):
         os.remove(new)
         raise IOError("download incompleto")
     bat = os.path.join(folder, "update_apply.bat")
-    # Troca o exe de forma robusta p/ evitar o erro "Failed to load Python DLL":
-    #  1) tenta mover em loop ate o exe antigo soltar (em vez de 2s fixos);
-    #  2) espera ~3s depois do move p/ o antivirus terminar o scan pos-escrita
-    #     do arquivo recem-gravado antes de relancar (o scan travava a leitura
-    #     do python3XX.dll durante a extracao do onefile -> DLL error).
+    # Troca o exe de forma robusta p/ evitar o erro "Failed to load Python DLL"
+    # (erro 126 na extracao do python3XX.dll do onefile):
+    #  1) tenta mover em loop ate o exe antigo soltar;
+    #  2) ANTES de relancar, ESPERA O ANTIVIRUS SOLTAR o exe novo -- em vez de um
+    #     tempo fixo (que nao bastava em algumas maquinas), abre o arquivo em modo
+    #     EXCLUSIVO (FileShare None) num loop: so consegue quando o scan pos-escrita
+    #     terminou. Enquanto o exe esta "novo/desconhecido", o Defender segura/
+    #     re-escaneia a extracao do onefile e o DLL some -> erro. Depois de escaneado
+    #     ("conhecido"), relancar e seguro -- por isso o dia a dia funciona.
+    # PowerShell que espera a liberacao (ate ~40s), depois segue:
+    wait_ps = (
+        "powershell -NoProfile -ExecutionPolicy Bypass -Command "
+        "\"$p='{p}'; for($i=0;$i -lt 80;$i++){{try{{"
+        "$f=[IO.File]::Open($p,'Open','Read','None');$f.Close();break"
+        "}}catch{{Start-Sleep -Milliseconds 500}}}}\""
+    ).format(p=cur.replace("'", "''"))
     lines = [
         "@echo off",
         f'cd /d "{folder}"',
@@ -2152,7 +2163,8 @@ def download_update(url, size):
         'del "%~f0"',
         "exit /b",
         ":moved",
-        "ping 127.0.0.1 -n 4 >nul",            # deixa o antivirus liberar o arquivo novo
+        wait_ps,                               # espera o AV terminar o scan do exe novo
+        "ping 127.0.0.1 -n 2 >nul",            # folga extra
         f'start "" "{cur}"',
         'del "%~f0"',
     ]
