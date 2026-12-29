@@ -1350,7 +1350,17 @@ function renderSourceMenu(){
   add.onclick=()=>{ closeSourceMenu(); openSourceModal(); };
   box.appendChild(add);
 }
-function openSourceMenu(){ renderSourceMenu(); $("#sourceMenu").classList.remove("hidden"); }
+function openSourceMenu(){
+  renderSourceMenu();
+  const m=$("#sourceMenu"); m.classList.remove("hidden");
+  // recolhida: o overflow da sidebar corta o dropdown, entao posiciona com position:fixed ao lado do chip
+  if($("#sidebar") && $("#sidebar").classList.contains("collapsed")){
+    const r=$("#sourceChip").getBoundingClientRect();
+    m.style.position="fixed"; m.style.left=(r.right+6)+"px"; m.style.top=r.top+"px"; m.style.right="auto";
+  } else {
+    m.style.position=""; m.style.left=""; m.style.top=""; m.style.right="";
+  }
+}
 function closeSourceMenu(){ const m=$("#sourceMenu"); if(m) m.classList.add("hidden"); }
 function toggleSourceMenu(){
   if(!cfg || !cfg.sources || !cfg.sources.length){ openSourceModal(); return; }
