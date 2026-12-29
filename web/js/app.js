@@ -17,6 +17,7 @@ const STR = {
     chart_title:"Receita por dia",sales_title:"Vendas por dia",m_robux:"Robux",m_sales:"Vendas",
     chart_hint:"role p/ zoom · arraste p/ mover · clique num ponto p/ fixar e compartilhar · duplo clique numa legenda isola",
     chart_reset:"Resetar zoom",share_day:"Compartilhar dia",day_share_help:"Imagem com o desempenho do dia selecionado.",
+    nav_overview:"Painel",nav_items:"Itens",nav_sales:"Vendas",nav_calendar:"Calendário",nav_ach:"Conquistas",nav_share:"Compartilhar",nav_currency:"Robux / R$",collapse:"Recolher",
     range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
     col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita",
@@ -85,6 +86,7 @@ const STR = {
     chart_title:"Revenue per day",sales_title:"Sales per day",m_robux:"Robux",m_sales:"Sales",
     chart_hint:"scroll to zoom · drag to pan · click a point to pin & share · double-click a legend to isolate",
     chart_reset:"Reset zoom",share_day:"Share day",day_share_help:"An image with the selected day's performance.",
+    nav_overview:"Dashboard",nav_items:"Items",nav_sales:"Sales",nav_calendar:"Calendar",nav_ach:"Achievements",nav_share:"Share",nav_currency:"Robux / R$",collapse:"Collapse",
     range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
     col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue",feed_title:"Recent sales",
@@ -264,8 +266,10 @@ function applyTheme(id, accent){
 function applyCurrency(){
   CUR = (cfg && cfg.currency==="brl") ? "brl" : "robux";
   if(cfg && cfg.brl_rate) BRL_RATE = cfg.brl_rate;
+  const g=$("#curGlyph");
+  if(g){ g.innerHTML = CUR==="brl" ? "R$" : RBX; }
   const btn=$("#currencyBtn");
-  if(btn){ btn.innerHTML = CUR==="brl" ? "R$" : RBX; btn.classList.toggle("on", CUR==="brl"); }
+  if(btn) btn.classList.toggle("on", CUR==="brl");
 }
 async function toggleCurrency(){
   CUR = CUR==="brl" ? "robux" : "brl";
@@ -1626,7 +1630,27 @@ function applyLang(l){ LANG=(l==="en")?"en":"pt"; applyI18n();
     if(chartFull){ renderLegend(); buildChart(); } } }
 
 /* ============================== eventos ================================= */
+/* ---- navegacao entre paginas (sidebar) ---- */
+let curView = "painel";
+function setView(name){
+  curView = name;
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+name));
+  document.querySelectorAll(".sb-item[data-view]").forEach(b=>b.classList.toggle("active", b.dataset.view===name));
+  const titles={painel:"nav_overview", itens:"nav_items", vendas:"nav_sales"};
+  const pt=$("#pageTitle"); if(pt) pt.textContent=t(titles[name]||"nav_overview");
+  const sc=$("#scroll"); if(sc) sc.scrollTop=0;
+  if(name==="painel" && chartObj && chartObj.resize){ try{ chartObj.resize(); }catch(e){} }
+}
+
 function wire(){
+  document.querySelectorAll(".sb-item[data-view]").forEach(b=>{
+    b.onclick=()=>setView(b.dataset.view);
+  });
+  const col=$("#collapseBtn");
+  if(col) col.onclick=()=>{
+    $("#sidebar").classList.toggle("collapsed");
+    if(chartObj && chartObj.resize) setTimeout(()=>{ try{ chartObj.resize(); }catch(e){} },210);
+  };
   $("#periodSeg").addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b)return;
     period=b.dataset.period; setActivePeriod(); syncDateRange();

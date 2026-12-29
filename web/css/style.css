@@ -64,13 +64,77 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
 .caret-sort{width:11px; height:11px; vertical-align:-1px; margin-left:3px; color:var(--dim)}
 
 /* ---- scrollbar ---- */
-.page::-webkit-scrollbar,.table-scroll::-webkit-scrollbar{width:12px}
-.page::-webkit-scrollbar-thumb,.table-scroll::-webkit-scrollbar-thumb{
+.page::-webkit-scrollbar,.table-scroll::-webkit-scrollbar,
+.content-scroll::-webkit-scrollbar,.sidebar::-webkit-scrollbar{width:12px}
+.page::-webkit-scrollbar-thumb,.table-scroll::-webkit-scrollbar-thumb,
+.content-scroll::-webkit-scrollbar-thumb,.sidebar::-webkit-scrollbar-thumb{
   background:var(--elev-hi); border-radius:10px; border:3px solid var(--bg);
 }
-.page::-webkit-scrollbar-thumb:hover{background:var(--hair)}
+.page::-webkit-scrollbar-thumb:hover,.content-scroll::-webkit-scrollbar-thumb:hover{background:var(--hair)}
 
-/* ---- topbar ---- */
+/* ---- app shell: sidebar + conteudo ---- */
+.app{display:flex; height:100vh; overflow:hidden}
+
+.sidebar{
+  width:236px; flex:none; display:flex; flex-direction:column;
+  background:var(--surface); border-right:1px solid var(--border);
+  padding:16px 12px; gap:4px; overflow-y:auto; overflow-x:hidden;
+  transition:width .18s ease;
+}
+.sb-brand{display:flex; align-items:center; gap:10px; padding:4px 8px 12px}
+.sb-logo{width:30px; height:30px; flex:none; border-radius:9px;
+  background:var(--accent); color:#06231A; font-weight:900; font-size:12px;
+  display:flex; align-items:center; justify-content:center; letter-spacing:-.3px}
+.sb-brand-name{font-size:15px; font-weight:800; white-space:nowrap; overflow:hidden}
+.sb-brand-name b{color:var(--accent)}
+
+.sb-source{margin:0 2px 10px}
+.sb-source .chip{width:100%; height:42px; justify-content:flex-start}
+.sb-source .chip #sourceText{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
+.sb-source .source-menu{left:0; right:auto; min-width:100%}
+
+.sb-nav{display:flex; flex-direction:column; gap:3px}
+.sb-div{height:1px; background:var(--hairline); margin:8px 6px}
+.sb-spacer{flex:1 1 auto; min-height:10px}
+.sb-bottom{display:flex; flex-direction:column; gap:3px}
+
+.sb-item{
+  display:flex; align-items:center; gap:11px; width:100%; text-align:left;
+  background:transparent; border:none; color:var(--txt2); cursor:pointer;
+  padding:9px 11px; border-radius:10px; font-size:13.5px; font-weight:600;
+  white-space:nowrap; overflow:hidden; transition:background .13s,color .13s;
+}
+.sb-item .i{width:19px; height:19px; flex:none}
+.sb-item .sb-cur{width:19px; flex:none; font-weight:800; font-size:13px; text-align:center; color:currentColor; display:inline-flex; align-items:center; justify-content:center}
+.sb-item .sb-cur .i,.sb-item .sb-cur svg{width:17px; height:17px}
+.sb-item:hover{background:var(--elev); color:var(--txt)}
+.sb-item.active{background:var(--elev-hi); color:var(--txt)}
+.sb-item.active .i{color:var(--accent)}
+.sb-update{color:var(--accent)}
+.sb-update .i{color:var(--accent)}
+
+/* sidebar recolhida (so icones) */
+.sidebar.collapsed{width:64px}
+.sidebar.collapsed .sb-brand-name,
+.sidebar.collapsed .sb-label,
+.sidebar.collapsed .chip .caret,
+.sidebar.collapsed .sb-source #sourceText{display:none}
+.sidebar.collapsed .sb-brand{justify-content:center; padding:4px 0 12px}
+.sidebar.collapsed .sb-item{justify-content:center; padding:9px 0; gap:0}
+.sidebar.collapsed .sb-source .chip{justify-content:center; padding:0}
+.sidebar.collapsed .sb-collapse .i{transform:rotate(180deg)}
+
+/* ---- conteudo ---- */
+.content{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; height:100vh}
+.content-top{
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:14px 26px; border-bottom:1px solid var(--border); flex:none; flex-wrap:wrap;
+}
+.page-title{font-size:20px; font-weight:800; margin:0; letter-spacing:.2px}
+.content-top-right{display:flex; align-items:center; gap:14px; flex-wrap:wrap; justify-content:flex-end}
+.content-scroll{flex:1 1 auto; overflow-y:auto; padding:18px 26px 26px}
+
+/* ---- topbar (legado) ---- */
 .topbar{
   display:flex; align-items:center; justify-content:space-between;
   padding:16px 26px; border-bottom:1px solid var(--border); background:var(--bg);

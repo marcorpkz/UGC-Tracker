@@ -15,124 +15,146 @@
   </symbol>
 </svg>
 
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-name">UGC Tracker <b>45s</b></span>
-    <span class="brand-sub" data-i18n="tagline">Acompanhe as vendas dos seus itens em tempo real</span>
-  </div>
-  <div class="topbar-actions">
-    <div class="source-picker">
+<div class="app">
+
+  <aside id="sidebar" class="sidebar">
+    <div class="sb-brand">
+      <span class="sb-logo">45s</span>
+      <span class="sb-brand-name">UGC Tracker <b>45s</b></span>
+    </div>
+
+    <div class="source-picker sb-source">
       <button id="sourceChip" class="chip">
         <span id="sourceLead" class="src-lead"><span class="dot"></span></span><span id="sourceText" data-i18n="not_connected">Conectar conta</span>
         <span class="caret"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
       </button>
       <div id="sourceMenu" class="source-menu hidden"></div>
     </div>
-    <button id="refreshBtn" class="btn-accent"><span class="ico"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 4 21 9 16 9"/><path d="M20 9A8 8 0 1 0 21 14"/></svg></span><span data-i18n="refresh">Atualizar</span></button>
-    <button id="updateBtn" class="btn-accent hidden"><span class="ico"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span data-i18n="update">Atualizar app</span></button>
-    <button id="shareBtn" class="icon-btn" data-i18n-title="share_title" title="Compartilhar card"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg></button>
-    <button id="currencyBtn" class="icon-btn cur-btn" data-i18n-title="cur_toggle" title="Robux / Reais">R$</button>
-    <button id="calendarBtn" class="icon-btn" data-i18n-title="cal_title" title="Calendário de ganhos"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2"/><line x1="16" y1="2.5" x2="16" y2="6.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/></svg></button>
-    <button id="achBtn" class="icon-btn" data-i18n-title="ach_title" title="Marcos e conquistas"><svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M18 4V2H6v2H2.5v3A4.5 4.5 0 0 0 7 11.5h.4A5 5 0 0 0 11 14.9V18H8v2h8v-2h-3v-3.1a5 5 0 0 0 3.6-3.4h.4A4.5 4.5 0 0 0 21.5 7V4H18zM4.5 7V6H6v3.3A2.5 2.5 0 0 1 4.5 7zm15 0A2.5 2.5 0 0 1 18 9.3V6h1.5v1z"/></svg></button>
-    <button id="settingsBtn" class="icon-btn" title="Configurações"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-  </div>
-</header>
 
-<main id="page" class="page">
+    <nav class="sb-nav">
+      <button class="sb-item active" data-view="painel"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="sb-label" data-i18n="nav_overview">Painel</span></button>
+      <button class="sb-item" data-view="itens"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 12 3 4 7l8 4 8-4z"/><path d="M4 7v10l8 4 8-4V7"/><line x1="12" y1="11" x2="12" y2="21"/></svg><span class="sb-label" data-i18n="nav_items">Itens</span></button>
+      <button class="sb-item" data-view="vendas"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="sb-label" data-i18n="nav_sales">Vendas</span></button>
+      <div class="sb-div"></div>
+      <button id="calendarBtn" class="sb-item" title="Calendário de ganhos"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2"/><line x1="16" y1="2.5" x2="16" y2="6.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/></svg><span class="sb-label" data-i18n="nav_calendar">Calendário</span></button>
+      <button id="achBtn" class="sb-item" title="Marcos e conquistas"><svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M18 4V2H6v2H2.5v3A4.5 4.5 0 0 0 7 11.5h.4A5 5 0 0 0 11 14.9V18H8v2h8v-2h-3v-3.1a5 5 0 0 0 3.6-3.4h.4A4.5 4.5 0 0 0 21.5 7V4H18zM4.5 7V6H6v3.3A2.5 2.5 0 0 1 4.5 7zm15 0A2.5 2.5 0 0 1 18 9.3V6h1.5v1z"/></svg><span class="sb-label" data-i18n="nav_ach">Conquistas</span></button>
+    </nav>
 
-  <div class="controls">
-    <div class="controls-left">
-      <div id="periodSeg" class="segmented">
-        <button data-period="today" data-i18n="p_today">Hoje</button>
-        <button data-period="7d" data-i18n="p_7d">7 dias</button>
-        <button class="active" data-period="30d" data-i18n="p_30d">30 dias</button>
-        <button data-period="all" data-i18n="range_all">Tudo</button>
-        <button data-period="custom" data-i18n="p_custom">Personalizado</button>
-      </div>
-      <div id="dateRange" class="date-range hidden">
-        <input type="date" id="dateStart">
-        <span class="dr-sep" data-i18n="date_to">até</span>
-        <input type="date" id="dateEnd">
-        <button id="dateApply" class="ghost-btn" data-i18n="date_apply">Aplicar</button>
+    <div class="sb-spacer"></div>
+
+    <div class="sb-bottom">
+      <button id="updateBtn" class="sb-item sb-update hidden"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="sb-label" data-i18n="update">Atualizar app</span></button>
+      <button id="shareBtn" class="sb-item" title="Compartilhar card"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg><span class="sb-label" data-i18n="nav_share">Compartilhar</span></button>
+      <button id="currencyBtn" class="sb-item cur-item" title="Robux / Reais"><span id="curGlyph" class="sb-cur">R$</span><span class="sb-label" data-i18n="nav_currency">Robux / R$</span></button>
+      <button id="settingsBtn" class="sb-item" title="Configurações"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="sb-label" data-i18n="settings_title">Configurações</span></button>
+      <button id="collapseBtn" class="sb-item sb-collapse" title="Recolher"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg><span class="sb-label" data-i18n="collapse">Recolher</span></button>
+    </div>
+  </aside>
+
+  <main id="content" class="content">
+
+    <div class="content-top">
+      <h1 id="pageTitle" class="page-title" data-i18n="nav_overview">Painel</h1>
+      <div class="content-top-right">
+        <div class="controls-left">
+          <div id="periodSeg" class="segmented">
+            <button data-period="today" data-i18n="p_today">Hoje</button>
+            <button data-period="7d" data-i18n="p_7d">7 dias</button>
+            <button class="active" data-period="30d" data-i18n="p_30d">30 dias</button>
+            <button data-period="all" data-i18n="range_all">Tudo</button>
+            <button data-period="custom" data-i18n="p_custom">Personalizado</button>
+          </div>
+          <div id="dateRange" class="date-range hidden">
+            <input type="date" id="dateStart">
+            <span class="dr-sep" data-i18n="date_to">até</span>
+            <input type="date" id="dateEnd">
+            <button id="dateApply" class="ghost-btn" data-i18n="date_apply">Aplicar</button>
+          </div>
+        </div>
+        <span id="statusText" class="status"></span>
+        <button id="refreshBtn" class="btn-accent"><span class="ico"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 4 21 9 16 9"/><path d="M20 9A8 8 0 1 0 21 14"/></svg></span><span data-i18n="refresh">Atualizar</span></button>
       </div>
     </div>
-    <span id="statusText" class="status"></span>
-  </div>
 
-  <section id="kpiRow" class="kpi-row"></section>
+    <div id="scroll" class="content-scroll">
 
-  <section id="sourcesSplit" class="sources-split hidden"></section>
+      <section id="view-painel" class="view">
+        <section id="kpiRow" class="kpi-row"></section>
+        <section id="sourcesSplit" class="sources-split hidden"></section>
+        <section id="highlightRow" class="highlight-row"></section>
+        <section id="metricsRow" class="metrics-row"></section>
 
-  <section id="highlightRow" class="highlight-row"></section>
+        <section class="card chart-card">
+          <div class="card-head">
+            <div>
+              <h2 id="chartTitle" data-i18n="chart_title">Receita por dia</h2>
+              <p class="muted" data-i18n="chart_hint">passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item</p>
+            </div>
+            <div class="chart-controls">
+              <div id="metricSeg" class="segmented small">
+                <button class="active" data-metric="robux" data-i18n="m_robux">Robux</button>
+                <button data-metric="sales" data-i18n="m_sales">Vendas</button>
+              </div>
+              <div id="granSeg" class="segmented small">
+                <button class="active" data-gran="day" data-i18n="g_day">Dia</button>
+                <button data-gran="week" data-i18n="g_week">Semana</button>
+                <button data-gran="month" data-i18n="g_month">Mês</button>
+              </div>
+              <div id="rangeSeg" class="segmented small">
+                <button data-range="7">7d</button>
+                <button class="active" data-range="14">14d</button>
+                <button data-range="30">30d</button>
+                <button data-range="0" data-i18n="range_all">Tudo</button>
+              </div>
+              <button id="chartReset" class="ghost-btn chart-reset hidden" data-i18n="chart_reset" title="Resetar zoom">Resetar zoom</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart"></canvas>
+            <div id="chartTip" class="chart-tip hidden"></div>
+          </div>
+          <div id="legend" class="legend"></div>
+        </section>
+      </section>
 
-  <section id="metricsRow" class="metrics-row"></section>
+      <section id="view-itens" class="view hidden">
+        <section class="card table-card">
+          <div class="card-head"><h2 data-i18n="top_title">Itens mais vendidos</h2></div>
+          <div class="table-scroll">
+            <table class="items">
+              <thead>
+                <tr>
+                  <th class="col-item" data-i18n="item_col">Item</th>
+                  <th data-i18n="col_type">Tipo</th>
+                  <th data-i18n="col_category">Categoria</th>
+                  <th data-i18n="col_created">Criado</th>
+                  <th class="num" data-i18n="col_sales_h">Vendas</th>
+                  <th class="num col-sorted"><span data-i18n="col_revenue_h">Receita</span><svg class="i caret-sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></th>
+                </tr>
+              </thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
 
-  <section class="card chart-card">
-    <div class="card-head">
-      <div>
-        <h2 id="chartTitle" data-i18n="chart_title">Receita por dia</h2>
-        <p class="muted" data-i18n="chart_hint">passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item</p>
-      </div>
-      <div class="chart-controls">
-        <div id="metricSeg" class="segmented small">
-          <button class="active" data-metric="robux" data-i18n="m_robux">Robux</button>
-          <button data-metric="sales" data-i18n="m_sales">Vendas</button>
-        </div>
-        <div id="granSeg" class="segmented small">
-          <button class="active" data-gran="day" data-i18n="g_day">Dia</button>
-          <button data-gran="week" data-i18n="g_week">Semana</button>
-          <button data-gran="month" data-i18n="g_month">Mês</button>
-        </div>
-        <div id="rangeSeg" class="segmented small">
-          <button data-range="7">7d</button>
-          <button class="active" data-range="14">14d</button>
-          <button data-range="30">30d</button>
-          <button data-range="0" data-i18n="range_all">Tudo</button>
-        </div>
-        <button id="chartReset" class="ghost-btn chart-reset hidden" data-i18n="chart_reset" title="Resetar zoom">Resetar zoom</button>
-      </div>
+      <section id="view-vendas" class="view hidden">
+        <section class="card feed-card">
+          <div class="card-head">
+            <h2 data-i18n="feed_title">Vendas recentes</h2>
+            <button id="exportBtn" class="ghost-btn" data-i18n="export">Exportar CSV</button>
+          </div>
+          <div id="feedList" class="feed-list"></div>
+        </section>
+      </section>
+
+      <footer class="footer">
+        <span>UGC TRACKER 45s v<span id="verLabel"></span></span>
+        <span>FEITO POR 45s · @desnorte</span>
+      </footer>
     </div>
-    <div class="chart-wrap">
-      <canvas id="chart"></canvas>
-      <div id="chartTip" class="chart-tip hidden"></div>
-    </div>
-    <div id="legend" class="legend"></div>
-  </section>
-
-  <section class="bottom">
-    <section class="card table-card">
-      <div class="card-head"><h2 data-i18n="top_title">Itens mais vendidos</h2></div>
-      <div class="table-scroll">
-        <table class="items">
-          <thead>
-            <tr>
-              <th class="col-item" data-i18n="item_col">Item</th>
-              <th data-i18n="col_type">Tipo</th>
-              <th data-i18n="col_category">Categoria</th>
-              <th data-i18n="col_created">Criado</th>
-              <th class="num" data-i18n="col_sales_h">Vendas</th>
-              <th class="num col-sorted"><span data-i18n="col_revenue_h">Receita</span><svg class="i caret-sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></th>
-            </tr>
-          </thead>
-          <tbody id="tableBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card feed-card">
-      <div class="card-head">
-        <h2 data-i18n="feed_title">Vendas recentes</h2>
-        <button id="exportBtn" class="ghost-btn" data-i18n="export">Exportar CSV</button>
-      </div>
-      <div id="feedList" class="feed-list"></div>
-    </section>
-  </section>
-
-  <footer class="footer">
-    <span>UGC TRACKER 45s v<span id="verLabel"></span></span>
-    <span>FEITO POR 45s · @desnorte</span>
-  </footer>
-</main>
+  </main>
+</div>
 
 <!-- MODAL: adicionar fonte (passo 1 cookie, passo 2 escolher conta/grupos) -->
 <div id="sourceModal" class="modal-backdrop hidden">
