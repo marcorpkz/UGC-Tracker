@@ -15,7 +15,8 @@ const STR = {
     refresh:"Atualizar",update:"Atualizar app",p_today:"Hoje",p_7d:"7 dias",p_30d:"30 dias",
     p_custom:"Personalizado",date_to:"até",date_apply:"Aplicar",
     chart_title:"Receita por dia",sales_title:"Vendas por dia",m_robux:"Robux",m_sales:"Vendas",
-    chart_hint:"passe o mouse nos pontos para detalhes · duplo clique numa legenda isola o item",
+    chart_hint:"passe o mouse nos pontos · role p/ dar zoom, arraste p/ mover · duplo clique numa legenda isola o item",
+    chart_reset:"Resetar zoom",
     range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
     col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita",
@@ -82,7 +83,8 @@ const STR = {
     refresh:"Refresh",update:"Update app",p_today:"Today",p_7d:"7 days",p_30d:"30 days",
     p_custom:"Custom",date_to:"to",date_apply:"Apply",
     chart_title:"Revenue per day",sales_title:"Sales per day",m_robux:"Robux",m_sales:"Sales",
-    chart_hint:"hover the points for details · double-click a legend to isolate the item",
+    chart_hint:"hover the points · scroll to zoom, drag to pan · double-click a legend to isolate the item",
+    chart_reset:"Reset zoom",
     range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
     col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue",feed_title:"Recent sales",
@@ -482,6 +484,9 @@ const crosshair = {
   }
 };
 
+/* zoom/pan no grafico principal (chartjs-plugin-zoom) */
+if(window.Chart && window.ChartZoom){ try{ Chart.register(window.ChartZoom); }catch(e){} }
+
 function buildChart(){
   chartView=bucketize(sliceRange(chartFull, chartRange), chartGran);
   const field = chartMetric==="sales" ? "counts" : "values";
@@ -506,7 +511,13 @@ function buildChart(){
       responsive:true, maintainAspectRatio:false,
       animation:{duration:500},
       interaction:{mode:"index", intersect:false},
-      plugins:{ legend:{display:false}, tooltip:{enabled:false, external:externalTip} },
+      plugins:{ legend:{display:false}, tooltip:{enabled:false, external:externalTip},
+        zoom:{
+          pan:{ enabled:true, mode:"x", onPanComplete:updateZoomReset },
+          zoom:{ wheel:{enabled:true, speed:0.08}, pinch:{enabled:false}, drag:{enabled:false},
+                 mode:"x", onZoomComplete:updateZoomReset },
+          limits:{ x:{ minRange: 2 } }
+        } },
       scales:{
         x:{grid:{color:"#1B1F26"}, border:{display:false},
            ticks:{color:"#646A72", font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:10}},
@@ -517,6 +528,38 @@ function buildChart(){
       }
     },
     plugins:[crosshair]
+  });
+}
+
+/* mostra/esconde o botao "Resetar zoom" conforme o grafico esta com zoom/pan */
+function updateZoomReset(ctx){
+  const c=(ctx&&ctx.chart)||chartObj, btn=$("#chartReset");
+  if(!btn||!c) return;
+  let on=false;
+  try{ on = c.isZoomedOrPanned ? c.isZoomedOrPanned() : (c.getZoomLevel && c.getZoomLevel()!==1); }catch(e){}
+  btn.classList.toggle("hidden", !on);
+}
+
+/* arrastar para mover (pan): o chartjs-plugin-zoom so faz pan com Hammer.js,
+   entao fazemos na mao via chartObj.pan() (a API funciona sem Hammer) */
+function wireChartPan(){
+  const cv=$("#chart"); if(!cv) return;
+  let panning=false, lastX=0, moved=false;
+  cv.addEventListener("mousedown", e=>{
+    if(e.button!==0 || !chartObj) return;
+    panning=true; moved=false; lastX=e.clientX; cv.style.cursor="grabbing";
+  });
+  window.addEventListener("mousemove", e=>{
+    if(!panning || !chartObj) return;
+    const dx=e.clientX-lastX;
+    if(dx===0) return;
+    lastX=e.clientX; moved=true;
+    if(chartObj.pan) chartObj.pan({x:dx}, undefined, "default");
+  });
+  window.addEventListener("mouseup", ()=>{
+    if(!panning) return;
+    panning=false; cv.style.cursor="";
+    if(moved) updateZoomReset();
   });
 }
 
@@ -1481,13 +1524,17 @@ function wire(){
     const b=e.target.closest("button"); if(!b)return;
     chartRange=parseInt(b.dataset.range);
     document.querySelectorAll("#rangeSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    if(chartObj){ chartObj.destroy(); chartObj=null; }
     if(chartFull) buildChart();
+    updateZoomReset();
   });
   $("#granSeg").addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b)return;
     chartGran=b.dataset.gran;
     document.querySelectorAll("#granSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    if(chartObj){ chartObj.destroy(); chartObj=null; }
     if(chartFull) buildChart();
+    updateZoomReset();
   });
   $("#metricSeg").addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b)return;
@@ -1495,6 +1542,9 @@ function wire(){
     document.querySelectorAll("#metricSeg button").forEach(x=>x.classList.toggle("active",x===b));
     if(chartFull) buildChart();
   });
+  const crst=$("#chartReset");
+  if(crst) crst.onclick=()=>{ if(chartObj&&chartObj.resetZoom) chartObj.resetZoom(); updateZoomReset(); };
+  wireChartPan();
   $("#refreshBtn").onclick=()=>loadDashboard(false);
   $("#sourceChip").onclick=(e)=>{ e.stopPropagation(); toggleSourceMenu(); };
   $("#sourcesSplit").addEventListener("click",(e)=>{

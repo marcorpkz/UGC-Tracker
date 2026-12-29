@@ -208,8 +208,9 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
 /* ---- chart ---- */
 .chart-card{margin-bottom:14px}
 .chart-controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-end}
+.chart-reset{padding:6px 12px; font-size:12px}
 .chart-wrap{position:relative; height:340px; padding:6px 16px 4px}
-.chart-wrap canvas{width:100% !important; height:100% !important}
+.chart-wrap canvas{width:100% !important; height:100% !important; cursor:grab}
 .legend{display:flex; flex-wrap:wrap; gap:16px; padding:4px 22px 16px}
 .legend .item{display:flex; align-items:center; gap:6px; color:var(--txt2); font-size:11px;
   cursor:pointer; padding:3px 7px; border-radius:7px; transition:background .12s,color .12s}
