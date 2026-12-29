@@ -90,6 +90,9 @@ class Api:
     def preview_daily_summary(self):
         return core.preview_daily_summary()
 
+    def achievements(self):
+        return core.achievements_state()
+
     def save_card_png(self, data_url):
         """Salva o cartao compartilhavel (dataURL PNG) via dialogo de salvar."""
         try:

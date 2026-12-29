@@ -19,7 +19,7 @@ from datetime import datetime, timezone, timedelta, date
 
 import requests
 
-APP_VERSION = "2.18.0"
+APP_VERSION = "2.19.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -344,6 +344,18 @@ def fetch_pending(cookie, owner_type, owner_id):
     except (requests.RequestException, ValueError):
         return None
     return None
+
+
+def fetch_group_members(cookie, group_id):
+    """Nº de membros de um grupo (para as conquistas de membros)."""
+    s = roblox_session(cookie)
+    try:
+        r = s.get(f"https://groups.roblox.com/v1/groups/{group_id}", timeout=15)
+        if r.status_code != 200:
+            return None
+        return int((r.json() or {}).get("memberCount") or 0)
+    except (requests.RequestException, ValueError, TypeError):
+        return None
 
 
 def fetch_balance(cookie, owner_type, owner_id):
@@ -962,8 +974,23 @@ def refresh_all():
         fetch_details_map(ck, ids)
         fetch_thumb_urls(ck, ids)
     _state["new_records"] = new_records
+    _update_group_members()
     _rebuild_state()
     return None
+
+
+def _update_group_members():
+    """Guarda o maior nº de membros entre os grupos (só cresce, p/ a conquista)."""
+    best = 0
+    for s in _sources:
+        if (s.get("owner_type") == "group" and s.get("connected")
+                and s.get("cookie")):
+            m = fetch_group_members(s["cookie"], s["owner_id"])
+            if m and m > best:
+                best = m
+    if best and best > (config.get("group_members") or 0):
+        config["group_members"] = best
+        save_config()
 
 
 def _rebuild_state():
@@ -1254,6 +1281,145 @@ def preview_daily_summary():
     return out
 
 
+# ============================ marcos e conquistas ===========================
+
+ACHIEVEMENTS = [
+    {"id": "rev1k",   "metric": "revenue",  "n": 1000},
+    {"id": "rev10k",  "metric": "revenue",  "n": 10000},
+    {"id": "rev50k",  "metric": "revenue",  "n": 50000},
+    {"id": "rev100k", "metric": "revenue",  "n": 100000},
+    {"id": "rev250k", "metric": "revenue",  "n": 250000},
+    {"id": "rev500k", "metric": "revenue",  "n": 500000},
+    {"id": "rev1m",   "metric": "revenue",  "n": 1000000},
+    {"id": "sale10",  "metric": "sales",    "n": 10},
+    {"id": "sale50",  "metric": "sales",    "n": 50},
+    {"id": "sale100", "metric": "sales",    "n": 100},
+    {"id": "sale250", "metric": "sales",    "n": 250},
+    {"id": "sale500", "metric": "sales",    "n": 500},
+    {"id": "sale1k",  "metric": "sales",    "n": 1000},
+    {"id": "sale2k5", "metric": "sales",    "n": 2500},
+    {"id": "sale5k",  "metric": "sales",    "n": 5000},
+    {"id": "sale10k", "metric": "sales",    "n": 10000},
+    {"id": "item5",   "metric": "items",    "n": 5},
+    {"id": "item10",  "metric": "items",    "n": 10},
+    {"id": "item25",  "metric": "items",    "n": 25},
+    {"id": "item50",  "metric": "items",    "n": 50},
+    {"id": "item100", "metric": "items",    "n": 100},
+    {"id": "buyer10", "metric": "buyers",   "n": 10},
+    {"id": "buyer50", "metric": "buyers",   "n": 50},
+    {"id": "buyer100","metric": "buyers",   "n": 100},
+    {"id": "buyer500","metric": "buyers",   "n": 500},
+    {"id": "days7",   "metric": "days",     "n": 7},
+    {"id": "days30",  "metric": "days",     "n": 30},
+    {"id": "days100", "metric": "days",     "n": 100},
+    {"id": "days365", "metric": "days",     "n": 365},
+    {"id": "day1k",   "metric": "best_day", "n": 1000},
+    {"id": "day5k",   "metric": "best_day", "n": 5000},
+    {"id": "day10k",  "metric": "best_day", "n": 10000},
+    {"id": "day25k",  "metric": "best_day", "n": 25000},
+    {"id": "day50k",  "metric": "best_day", "n": 50000},
+    {"id": "mem10",   "metric": "members",  "n": 10},
+    {"id": "mem100",  "metric": "members",  "n": 100},
+    {"id": "mem500",  "metric": "members",  "n": 500},
+    {"id": "mem1k",   "metric": "members",  "n": 1000},
+    {"id": "mem5k",   "metric": "members",  "n": 5000},
+    {"id": "mem10k",  "metric": "members",  "n": 10000},
+    {"id": "mem50k",  "metric": "members",  "n": 50000},
+    {"id": "mem100k", "metric": "members",  "n": 100000},
+]
+
+
+def lifetime_stats():
+    """Totais vitalícios (todas as fontes do histórico SQLite)."""
+    out = {"revenue": 0, "sales": 0, "items": 0, "best_day": 0,
+           "buyers": 0, "days": 0, "members": config.get("group_members") or 0}
+    try:
+        conn = _db()
+        row = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(amount),0), COUNT(DISTINCT item), "
+            "COUNT(DISTINCT CASE WHEN buyer<>'' THEN buyer END) "
+            "FROM sales").fetchone()
+        out["sales"], out["revenue"], out["items"], out["buyers"] = (
+            row[0] or 0, row[1] or 0, row[2] or 0, row[3] or 0)
+        rows = conn.execute("SELECT created, amount FROM sales").fetchall()
+        conn.close()
+    except sqlite3.Error:
+        return out
+    by_day = {}
+    for created, amount in rows:
+        d = parse_created(created).astimezone().date()
+        by_day[d] = by_day.get(d, 0) + amount
+    out["best_day"] = max(by_day.values()) if by_day else 0
+    out["days"] = len(by_day)
+    return out
+
+
+def _ach_label(a, pt):
+    n = f"{a['n']:,}".replace(",", ".") if pt else f"{a['n']:,}"
+    if a["metric"] == "revenue":
+        return f"{n} Robux em vendas" if pt else f"{n} Robux in sales"
+    if a["metric"] == "sales":
+        return f"{n} vendas" if pt else f"{n} sales"
+    if a["metric"] == "items":
+        return f"{n} itens diferentes" if pt else f"{n} different items"
+    if a["metric"] == "buyers":
+        return f"{n} compradores" if pt else f"{n} buyers"
+    if a["metric"] == "days":
+        return f"{n} dias vendendo" if pt else f"{n} days selling"
+    if a["metric"] == "members":
+        return f"{n} membros no grupo" if pt else f"{n} group members"
+    if a["metric"] == "best_day":
+        return f"{n} Robux num dia" if pt else f"{n} Robux in a day"
+    return ""
+
+
+def achievements_state():
+    """Lista das conquistas com valor atual, se desbloqueou e progresso."""
+    stats = lifetime_stats()
+    out = []
+    for a in ACHIEVEMENTS:
+        val = stats.get(a["metric"], 0)
+        out.append({
+            "id": a["id"], "metric": a["metric"], "n": a["n"],
+            "value": val, "unlocked": val >= a["n"],
+            "pct": min(100, round(val / a["n"] * 100)) if a["n"] else 100,
+        })
+    return {"stats": stats, "list": out}
+
+
+def check_achievements():
+    """Nos refresh ao vivo: detecta conquistas recém-desbloqueadas, celebra
+    (notificação) e devolve a lista das novas. 1ª vez adota o estado atual sem
+    celebrar (não dispara tudo de uma vez)."""
+    stats = lifetime_stats()
+    unlocked = [a["id"] for a in ACHIEVEMENTS
+                if stats.get(a["metric"], 0) >= a["n"]]
+    sig = ",".join(a["id"] for a in ACHIEVEMENTS)   # assinatura do conjunto atual
+    prev = config.get("achieved")
+    # 1ª vez, OU a lista de conquistas mudou (nova versão): adota o estado atual
+    # sem celebrar, pra não disparar um monte de notificações de uma vez.
+    if prev is None or config.get("achieved_sig") != sig:
+        config["achieved"] = unlocked
+        config["achieved_sig"] = sig
+        save_config()
+        return []
+    prev_set = set(prev)
+    new = [a for a in ACHIEVEMENTS
+           if a["id"] in unlocked and a["id"] not in prev_set]
+    if not new:
+        return []
+    config["achieved"] = unlocked
+    config["achieved_sig"] = sig
+    save_config()
+    pt = config.get("language") != "en"
+    for a in new:
+        title = "Conquista desbloqueada! 🏆" if pt else "Achievement unlocked! 🏆"
+        show_windows_notification(title, _ach_label(a, pt))
+    if config.get("sound"):
+        play_sale_sound()
+    return [{"id": a["id"], "metric": a["metric"], "n": a["n"]} for a in new]
+
+
 # ======================= iniciar junto com o Windows ========================
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -1342,6 +1508,7 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
 
     new_sales = []
     daily_summary = None
+    new_achievements = []
     if refetch or not _state.get("records"):
         err = refresh_all()
         if err:
@@ -1360,6 +1527,7 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
             } for r in sorted(new_records, key=lambda x: x["created"])]
         if alert:
             daily_summary = maybe_daily_summary()
+            new_achievements = check_achievements()
 
     records = _state.get("records") or []
     pending = _state.get("pending", 0)
@@ -1422,6 +1590,7 @@ def build_dashboard(period, alert=False, refetch=True, start=None, end=None):
         "sourcesSplit": split,
         "newSales": new_sales,
         "dailySummary": daily_summary,
+        "newAchievements": new_achievements,
     }
 
 

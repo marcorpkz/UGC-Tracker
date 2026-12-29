@@ -42,6 +42,7 @@ const STR = {
     cur_toggle:"Alternar Robux / Reais (R$)",
     cal_best:"Melhor dia",cal_streak_cur:"Streak atual",cal_streak_best:"Melhor streak no mês",
     cal_dword:"dias",
+    cal_share:"Compartilhar mês",cal_share_locked:"Disponível quando o mês fechar",cal_share_help:"Uma imagem do calendário do mês.",
     cal_months:["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto",
       "Setembro","Outubro","Novembro","Dezembro"],
     cal_wd:["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"],
@@ -53,7 +54,10 @@ const STR = {
     tab_sources:"Fontes",tab_notif:"Notificações",tab_appear:"Aparência",tab_general:"Geral",
     share_title:"Compartilhar card",share_heading:"Cartão para compartilhar",share_help:"Uma imagem com as suas stats do período e fonte selecionados.",
     share_copy:"Copiar imagem",share_save:"Salvar PNG",share_copied:"Imagem copiada!",share_saved:"Imagem salva",share_no_data:"Conecte uma conta primeiro",
+    share_btn:"Compartilhar tudo",share_help_ach:"Uma imagem da conquista que você desbloqueou.",share_help_sum:"Uma imagem com o seu progresso de conquistas.",share_ach_none:"Nenhuma conquista desbloqueada ainda",
     sc_revenue:"Receita",sc_sales:"Vendas",sc_items:"Itens",sc_avg:"Ticket médio",sc_top:"Item campeão",
+    ach_title:"Marcos e conquistas",ach_count:"{n} de {total} desbloqueadas",ach_unlocked:"Conquista desbloqueada!",
+    ach_all:"Todas",ach_revenue:"Receita",ach_sales:"Vendas",ach_items:"Itens",ach_best_day:"Melhor dia",ach_buyers:"Compradores",ach_days:"Dias vendendo",ach_members:"Membros",
     daily_summary:"Resumo diário",summary_preview:"Ver resumo de hoje",summary_today:"Resumo de hoje",summary_none:"Nenhuma venda hoje ainda",
     notify_msg_label:"Mensagem da notificação",notify_msg_hint:"Use {item} e {amount} · vazio = padrão",
     notify_sound_label:"Som da notificação",sound_pick:"Escolher .wav…",sound_reset:"Padrão",sound_default:"(som padrão)",theme_custom:"Personalizada",
@@ -105,6 +109,7 @@ const STR = {
     cur_toggle:"Toggle Robux / Reais (R$)",
     cal_best:"Best day",cal_streak_cur:"Current streak",cal_streak_best:"Best streak this month",
     cal_dword:"days",
+    cal_share:"Share month",cal_share_locked:"Available once the month ends",cal_share_help:"An image of the month's calendar.",
     cal_months:["January","February","March","April","May","June","July","August",
       "September","October","November","December"],
     cal_wd:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
@@ -116,7 +121,10 @@ const STR = {
     tab_sources:"Sources",tab_notif:"Notifications",tab_appear:"Appearance",tab_general:"General",
     share_title:"Share card",share_heading:"Shareable card",share_help:"An image with your stats for the selected period and source.",
     share_copy:"Copy image",share_save:"Save PNG",share_copied:"Image copied!",share_saved:"Image saved",share_no_data:"Connect an account first",
+    share_btn:"Share all",share_help_ach:"An image of the achievement you unlocked.",share_help_sum:"An image with your achievement progress.",share_ach_none:"No achievements unlocked yet",
     sc_revenue:"Revenue",sc_sales:"Sales",sc_items:"Items",sc_avg:"Avg price",sc_top:"Top item",
+    ach_title:"Milestones & achievements",ach_count:"{n} of {total} unlocked",ach_unlocked:"Achievement unlocked!",
+    ach_all:"All",ach_revenue:"Revenue",ach_sales:"Sales",ach_items:"Items",ach_best_day:"Best day",ach_buyers:"Buyers",ach_days:"Selling days",ach_members:"Members",
     daily_summary:"Daily summary",summary_preview:"See today's summary",summary_today:"Today's summary",summary_none:"No sales yet today",
     notify_msg_label:"Notification message",notify_msg_hint:"Use {item} and {amount} · empty = default",
     notify_sound_label:"Notification sound",sound_pick:"Choose .wav…",sound_reset:"Default",sound_default:"(default sound)",theme_custom:"Custom",
@@ -656,14 +664,20 @@ function calShift(delta){
   let m=calM-1+delta, y=calY+Math.floor((calM-1+delta)/12);
   m=((m%12)+12)%12; calM=m+1; calY=y; loadCalendar();
 }
+let calData=null;
 function renderCalendar(d){
   if(!d || d.error) return;
+  calData=d;
   const months=STR[LANG].cal_months, wds=STR[LANG].cal_wd;
   const ym=(y,m)=>`${String(y).padStart(4,"0")}-${String(m).padStart(2,"0")}`;
   $("#calMonth").textContent=`${months[d.month-1]} ${d.year}`;
   const curYM=ym(d.year,d.month);
   $("#calPrev").disabled = curYM<=d.minMonth;
   $("#calNext").disabled = curYM>=d.maxMonth;
+  // compartilhar: só meses já fechados (mês que terminou)
+  const closed = d.year<d.today.year || (d.year===d.today.year && d.month<d.today.month);
+  const sb=$("#calShare");
+  if(sb){ sb.disabled=!closed; sb.title=closed?t("cal_share"):t("cal_share_locked"); }
   $("#calWeek").innerHTML=wds.map(w=>`<span>${w}</span>`).join("");
   const best=d.bestDay;
   $("#calSummary").innerHTML=
@@ -735,6 +749,8 @@ async function loadDashboard(alert=false, refetch=true){
   if(alert && d.newSales && d.newSales.length) notifySales(d.newSales);
   if(alert && d.dailySummary && cfg && cfg.toast)
     toast(d.dailySummary.title, d.dailySummary.body);
+  if(alert && d.newAchievements && d.newAchievements.length)
+    notifyAchievements(d.newAchievements);
 }
 
 /* auto-refresh periódico */
@@ -848,7 +864,175 @@ function drawShareCard(cv){
 
 function openShareCard(){
   if(!cfg||!cfg.connected||!lastData){ toast(t("share_title"),t("share_no_data")); return; }
+  $("#shareHelp").textContent=t("share_help");
   drawShareCard($("#shareCanvas"));
+  openModal("#shareModal");
+}
+
+/* --- cartões de conquista (reaproveitam o mesmo modal de compartilhar) --- */
+const ICO_SHARE=`<svg viewBox="0 0 24 24" ${_SK}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.5" x2="15.4" y2="6.5"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/></svg>`;
+const ROBUX_SVG=`<svg viewBox="0 0 100 100"><path fill-rule="evenodd" fill="currentColor" d="M18.82 21.00 L40.47 8.50 Q50.00 3.00 59.53 8.50 L81.18 21.00 Q90.70 26.50 90.70 37.50 L90.70 62.50 Q90.70 73.50 81.18 79.00 L59.53 91.50 Q50.00 97.00 40.47 91.50 L18.82 79.00 Q9.30 73.50 9.30 62.50 L9.30 37.50 Q9.30 26.50 18.82 21.00 Z M27.48 28.00 L42.21 19.50 Q50.00 15.00 57.79 19.50 L72.52 28.00 Q80.31 32.50 80.31 41.50 L80.31 58.50 Q80.31 67.50 72.52 72.00 L57.79 80.50 Q50.00 85.00 42.21 80.50 L27.48 72.00 Q19.69 67.50 19.69 58.50 L19.69 41.50 Q19.69 32.50 27.48 28.00 Z M30.95 31.00 L43.07 24.00 Q50.00 20.00 56.93 24.00 L69.05 31.00 Q75.98 35.00 75.98 43.00 L75.98 57.00 Q75.98 65.00 69.05 69.00 L56.93 76.00 Q50.00 80.00 43.07 76.00 L30.95 69.00 Q24.02 65.00 24.02 57.00 L24.02 43.00 Q24.02 35.00 30.95 31.00 Z M37.00 59.00 L37.00 41.00 Q37.00 37.00 41.00 37.00 L59.00 37.00 Q63.00 37.00 63.00 41.00 L63.00 59.00 Q63.00 63.00 59.00 63.00 L41.00 63.00 Q37.00 63.00 37.00 59.00 Z"/></svg>`;
+function svgImg(svg, color, px){
+  const s=svg.replace(/currentColor/g,color)
+             .replace("<svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"`);
+  return new Promise(res=>{
+    const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null);
+    im.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s);
+  });
+}
+function cardBase(x,W,H,ac){                      // fundo + brilho + borda + marca + rodapé
+  x.fillStyle="#0A0B0D"; x.fillRect(0,0,W,H);
+  const g=x.createRadialGradient(W*0.5,-120,80,W*0.5,-120,1000);
+  g.addColorStop(0,hexA(ac,0.34)); g.addColorStop(1,"rgba(0,0,0,0)");
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.strokeStyle=hexA(ac,0.5); x.lineWidth=3; rrect(x,15,15,W-30,H-30,34); x.stroke();
+  x.textAlign="left"; x.textBaseline="alphabetic";
+  x.font=`800 50px ${FFAM}`; x.fillStyle="#F3F5F7"; x.fillText("UGC Tracker ",84,130);
+  const bw=x.measureText("UGC Tracker ").width;
+  x.fillStyle=ac; x.fillText("45s",84+bw,130);
+  x.textAlign="center"; x.font=`600 25px ${FFAM}`; x.fillStyle="#6B727B";
+  x.fillText("UGC Tracker 45s",W/2,H-42);
+}
+function fitFont(x,txt,weight,start,max){         // reduz a fonte até caber na largura
+  let s=start; do{ x.font=`${weight} ${s}px ${FFAM}`; if(x.measureText(txt).width<=max) break;
+    s-=4; }while(s>28); return s;
+}
+async function drawAchCard(cv, a){
+  const W=1080,H=1080; cv.width=W; cv.height=H;
+  const x=cv.getContext("2d");
+  const ac=(getComputedStyle(document.documentElement)
+            .getPropertyValue("--accent").trim())||"#2FC896";
+  cardBase(x,W,H,ac);
+  x.textAlign="center";
+  x.font=`800 40px ${FFAM}`; x.fillStyle=ac;
+  x.fillText(t("ach_unlocked").toUpperCase(),W/2,290);
+  // medalha
+  const cx=W/2, cy=540, r=180;
+  x.fillStyle=hexA(ac,0.12); x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill();
+  x.strokeStyle=ac; x.lineWidth=6; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.stroke();
+  const im=await svgImg(ACH_IC[a.metric]||ICO.trophy, ac, 200);
+  if(im) x.drawImage(im,cx-100,cy-100,200,200);
+  // marco + categoria
+  const num=fmt(a.n);
+  const fs=fitFont(x,num,"800",128,W-240);
+  x.fillStyle="#F3F5F7"; x.font=`800 ${fs}px ${FFAM}`; x.fillText(num,W/2,872);
+  x.fillStyle=ac; x.font=`700 46px ${FFAM}`; x.fillText(t("ach_"+a.metric).toUpperCase(),W/2,940);
+}
+async function drawAchSummary(cv, list){
+  const W=1080,H=1080,P=84; cv.width=W; cv.height=H;
+  const x=cv.getContext("2d");
+  const ac=(getComputedStyle(document.documentElement)
+            .getPropertyValue("--accent").trim())||"#2FC896";
+  cardBase(x,W,H,ac);
+  const un=list.filter(a=>a.unlocked);
+  x.textAlign="center";
+  x.font=`800 40px ${FFAM}`; x.fillStyle=ac;
+  x.fillText(t("ach_title").toUpperCase(),W/2,300);
+  x.fillStyle="#F3F5F7"; x.font=`800 190px ${FFAM}`;
+  x.fillText(String(un.length),W/2,500);
+  x.fillStyle="#8B929B"; x.font=`700 42px ${FFAM}`;
+  x.fillText(t("ach_count",{n:un.length,total:list.length}).toUpperCase(),W/2,566);
+  // maior marco por categoria (top 6)
+  const cats=["revenue","sales","items","buyers","days","best_day","members"];
+  let tiles=[];
+  cats.forEach(c=>{
+    const best=un.filter(a=>a.metric===c).sort((p,q)=>q.n-p.n)[0];
+    if(best) tiles.push({metric:c,n:best.n});
+  });
+  tiles.sort((p,q)=>q.n-p.n); tiles=tiles.slice(0,6);
+  const imgs=await Promise.all(tiles.map(ti=>svgImg(ACH_IC[ti.metric]||ICO.trophy,ac,54)));
+  const cols=2, gap=20, tw=(W-P*2-gap)/cols, th=112, y0=612;
+  tiles.forEach((ti,i)=>{
+    const col=i%cols, row=(i/cols)|0;
+    const tx=P+col*(tw+gap), ty=y0+row*(th+gap);
+    x.fillStyle="#13161B"; rrect(x,tx,ty,tw,th,20); x.fill();
+    x.strokeStyle=hexA(ac,0.4); x.lineWidth=2; rrect(x,tx,ty,tw,th,20); x.stroke();
+    if(imgs[i]) x.drawImage(imgs[i],tx+30,ty+th/2-27,54,54);
+    x.textAlign="left";
+    x.fillStyle="#F3F5F7"; x.font=`800 44px ${FFAM}`; x.fillText(shortN(ti.n),tx+104,ty+56);
+    x.fillStyle="#8B929B"; x.font=`700 21px ${FFAM}`;
+    x.fillText(t("ach_"+ti.metric).toUpperCase(),tx+104,ty+88);
+  });
+}
+async function openAchShare(a){
+  $("#shareHelp").textContent=t("share_help_ach");
+  await drawAchCard($("#shareCanvas"), a);
+  openModal("#shareModal");
+}
+async function openAchSummaryShare(){
+  if(!achList.some(a=>a.unlocked)){ toast(t("ach_title"),t("share_ach_none")); return; }
+  $("#shareHelp").textContent=t("share_help_sum");
+  await drawAchSummary($("#shareCanvas"), achList);
+  openModal("#shareModal");
+}
+
+/* --- cartão do calendário do mês (reaproveita o mesmo modal) --- */
+async function drawCalCard(cv, d){
+  const W=1080,H=1080,P=60; cv.width=W; cv.height=H;
+  const x=cv.getContext("2d");
+  const ac=(getComputedStyle(document.documentElement)
+            .getPropertyValue("--accent").trim())||"#2FC896";
+  cardBase(x,W,H,ac);
+  const months=STR[LANG].cal_months, wds=STR[LANG].cal_wd, best=d.bestDay, rbx=CUR!=="brl";
+  // mês/ano logo abaixo da marca (à esquerda)
+  x.textAlign="left"; x.fillStyle=ac; x.font=`800 44px ${FFAM}`;
+  x.fillText(`${months[d.month-1]} ${d.year}`.toUpperCase(), 84, 190);
+  // total (número + "Robux" na mesma linha, centralizado)
+  const num=cardAmount(d.totalRevenue), suf=rbx?" Robux":"";
+  x.font=`800 90px ${FFAM}`; const nw=x.measureText(num).width;
+  x.font=`700 34px ${FFAM}`; const sw=suf?x.measureText(suf).width:0;
+  const sx0=(W-nw-sw)/2;
+  x.textAlign="left"; x.fillStyle="#F3F5F7"; x.font=`800 90px ${FFAM}`; x.fillText(num,sx0,312);
+  if(suf){ x.fillStyle=ac; x.font=`700 34px ${FFAM}`; x.fillText(suf,sx0+nw,312); }
+  // meta: vendas · dias · melhor dia
+  let meta=`${fmt(d.totalSales)} ${t("cal_sales")} · ${d.daysWithSales} ${t("cal_days")}`;
+  if(best) meta+=` · ${t("cal_best")} ${String(best.day).padStart(2,"0")}: ${cardAmount(best.revenue)}`;
+  x.textAlign="center"; x.fillStyle="#8B929B"; x.font=`600 27px ${FFAM}`; x.fillText(meta, W/2, 364);
+  // streaks com ícones
+  const fIc=await svgImg(ICO.flame, ac, 30), tIc=await svgImg(ICO.trophy, ac, 30);
+  const st1=`${t("cal_streak_cur")}: ${d.currentStreak} ${t("cal_dword")}`;
+  const st2=`${t("cal_streak_best")}: ${d.bestStreak} ${t("cal_dword")}`;
+  x.textAlign="left"; x.font=`700 25px ${FFAM}`;
+  const w1=x.measureText(st1).width, w2=x.measureText(st2).width, sep=46;
+  let px=(W-(40+w1+sep+40+w2))/2; const py=410;
+  if(fIc) x.drawImage(fIc,px,py-24,30,30); x.fillStyle="#CDD2D8"; x.fillText(st1,px+40,py);
+  px+=40+w1+sep;
+  if(tIc) x.drawImage(tIc,px,py-24,30,30); x.fillStyle="#CDD2D8"; x.fillText(st2,px+40,py);
+  // cabeçalho dos dias da semana
+  const gap=6, cw=(W-2*P-gap*6)/7;
+  x.textAlign="center"; x.fillStyle=ac; x.font=`800 22px ${FFAM}`;
+  wds.forEach((w,i)=> x.fillText(w, P+i*(cw+gap)+cw/2, 464));
+  // grade (cada dia: +valor com o símbolo do Robux)
+  const rbxW=rbx?await svgImg(ROBUX_SVG,"#F3F5F7",40):null;
+  const rbxA=rbx?await svgImg(ROBUX_SVG,ac,40):null;
+  const crown=best?await svgImg(ICO.crown, ac, 26):null;
+  const gy0=486, ch=78, rg=6;
+  let col=d.firstWeekday, row=0;
+  for(let day=1; day<=d.daysInMonth; day++){
+    const cx=P+col*(cw+gap), cy=gy0+row*(ch+rg);
+    const info=d.days[String(day)], isBest=best&&best.day===day;
+    x.fillStyle=isBest?hexA(ac,0.22):(info?"#14181E":"#0E1116");
+    rrect(x,cx,cy,cw,ch,14); x.fill();
+    x.strokeStyle=isBest?ac:(info?"#262C34":"#171B21"); x.lineWidth=2; rrect(x,cx,cy,cw,ch,14); x.stroke();
+    x.textAlign="left"; x.fillStyle=info?"#C7CCD2":"#5A6069"; x.font=`700 21px ${FFAM}`;
+    x.fillText(String(day), cx+12, cy+29);
+    if(isBest&&crown) x.drawImage(crown, cx+cw-33, cy+8, 25, 25);
+    if(info){
+      const val="+"+(rbx?shortN(info.revenue):cardAmount(info.revenue));
+      x.font=`800 24px ${FFAM}`;
+      const vw=x.measureText(val).width, ic=rbx?21:0, g=rbx?3:0, grp=vw+g+ic;
+      const bx=cx+cw/2-grp/2, by=cy+ch-17;
+      x.textAlign="left"; x.fillStyle=isBest?ac:"#F3F5F7"; x.fillText(val,bx,by);
+      const ri=isBest?rbxA:rbxW;
+      if(ri) x.drawImage(ri, bx+vw+g, by-18, 21, 21);
+    }
+    col++; if(col>6){ col=0; row++; }
+  }
+}
+async function openCalShare(){
+  if(!calData) return;
+  $("#shareHelp").textContent=t("cal_share_help");
+  await drawCalCard($("#shareCanvas"), calData);
   openModal("#shareModal");
 }
 async function saveShareCard(){
@@ -862,6 +1046,64 @@ async function copyShareCard(){
     await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]);
     toast(t("share_title"), t("share_copied"));
   }catch(e){ saveShareCard(); }   // sem clipboard de imagem: cai pro salvar
+}
+
+/* =============================== marcos e conquistas ===================== */
+function shortN(n){
+  if(n>=1000000) return (n%1000000? +(n/1000000).toFixed(1) : n/1000000)+"M";
+  if(n>=1000)    return (n%1000? +(n/1000).toFixed(1) : n/1000)+"K";
+  return ""+n;
+}
+const ACH_IC={revenue:ICO.crown,sales:ICO.trophy,items:ICO.starOn,best_day:ICO.flame,
+  buyers:`<svg class="i" viewBox="0 0 24 24" ${_SK}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  days:`<svg class="i" viewBox="0 0 24 24" ${_SK}><rect x="3" y="4.5" width="18" height="17" rx="2"/><line x1="16" y1="2.5" x2="16" y2="6.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/></svg>`,
+  members:`<svg class="i" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7 .5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 13c-3.1 0-6 1.6-6 4.3V20h12v-2.7C15 14.6 12.1 13 9 13zm7 .2c-.5 0-1 .05-1.5.15 1.3 1 2 2.4 2 4v2.65h5V17.5c0-2.5-2.6-4.3-5.5-4.3z"/></svg>`};
+const ACH_CATS=["all","revenue","sales","items","buyers","days","best_day","members"];
+let achList=[], achCat="all";
+async function openAchievements(){
+  const d=await api("achievements");
+  achList=(d&&d.list)||[]; achCat="all";
+  renderAchTabs(); renderAchGrid();
+  openModal("#achModal");
+}
+function renderAchTabs(){
+  const bar=$("#achTabs"); bar.innerHTML="";
+  ACH_CATS.forEach(c=>{
+    if(c!=="all" && !achList.some(a=>a.metric===c)) return;  // só categorias com itens
+    const b=el("button","atab"+(c===achCat?" active":""),
+      c==="all"?t("ach_all"):t("ach_"+c));
+    b.onclick=()=>{ achCat=c; renderAchTabs(); renderAchGrid(); };
+    bar.appendChild(b);
+  });
+}
+function renderAchGrid(){
+  const list=achCat==="all"?achList:achList.filter(a=>a.metric===achCat);
+  const un=list.filter(a=>a.unlocked).length;
+  $("#achCount").textContent=t("ach_count",{n:un,total:list.length});
+  const grid=$("#achGrid"); grid.innerHTML=""; grid.scrollTop=0;
+  list.forEach(a=>{
+    const card=el("div","ach-badge"+(a.unlocked?" on":""));
+    const sub=a.unlocked?"":
+      `<div class="ach-prog"><i style="width:${a.pct}%"></i></div>`
+      +`<div class="ach-pct">${fmt(a.value)} / ${fmt(a.n)}</div>`;
+    card.innerHTML=(a.unlocked?`<div class="ach-share">${ICO_SHARE}</div>`:"")
+      +`<div class="ach-ic">${ACH_IC[a.metric]||ICO.trophy}</div>`
+      +`<div class="ach-n">${shortN(a.n)}</div>`
+      +`<div class="ach-lbl">${t("ach_"+a.metric)}</div>`+sub;
+    if(a.unlocked) card.onclick=()=>openAchShare(a);
+    grid.appendChild(card);
+  });
+}
+function notifyAchievements(list){
+  const host=$("#toastHost"); if(!host) return;
+  list.forEach(a=>{
+    const e=el("div","toast ach-toast",
+      `<div class="tt">${ICO.trophy}${t("ach_unlocked")}</div>`
+      +`<div class="tb">${shortN(a.n)} · ${t("ach_"+a.metric)}</div>`);
+    host.appendChild(e);
+    setTimeout(()=>{ e.style.opacity="0"; e.style.transform="translateY(8px)";
+      setTimeout(()=>e.remove(),300); },7000);
+  });
 }
 
 function showDisconnected(){
@@ -1272,7 +1514,11 @@ function wire(){
   $("#shareClose").onclick=()=>closeModal("#shareModal");
   $("#shareSave").onclick=saveShareCard;
   $("#shareCopy").onclick=copyShareCard;
+  $("#achBtn").onclick=openAchievements;
+  $("#achShare").onclick=openAchSummaryShare;
+  $("#achClose").onclick=()=>closeModal("#achModal");
   $("#calendarBtn").onclick=openCalendar;
+  $("#calShare").onclick=openCalShare;
   $("#calClose").onclick=()=>closeModal("#calendarModal");
   $("#calPrev").onclick=()=>calShift(-1);
   $("#calNext").onclick=()=>calShift(1);
@@ -1460,6 +1706,22 @@ function mock(method, args){
   if(method==="preview_daily_summary") return {ok:true,sales:7,revenue:1680,top:"Dark Red Cross Beanie",
     title:"Resumo de hoje 📊",body:"7 vendas · +1.680 Robux · 🔥 Dark Red Cross Beanie"};
   if(method==="save_card_png") return {ok:true,path:"mock.png"};
+  if(method==="achievements"){
+    const st={revenue:128450,sales:980,items:12,best_day:6200,buyers:210,days:95,members:1340};
+    const defs=[["rev1k","revenue",1000],["rev10k","revenue",10000],["rev50k","revenue",50000],
+      ["rev100k","revenue",100000],["rev250k","revenue",250000],["rev500k","revenue",500000],["rev1m","revenue",1000000],
+      ["sale10","sales",10],["sale50","sales",50],["sale100","sales",100],["sale250","sales",250],["sale500","sales",500],
+      ["sale1k","sales",1000],["sale2k5","sales",2500],["sale5k","sales",5000],["sale10k","sales",10000],
+      ["item5","items",5],["item10","items",10],["item25","items",25],["item50","items",50],["item100","items",100],
+      ["buyer10","buyers",10],["buyer50","buyers",50],["buyer100","buyers",100],["buyer500","buyers",500],
+      ["days7","days",7],["days30","days",30],["days100","days",100],["days365","days",365],
+      ["day1k","best_day",1000],["day5k","best_day",5000],["day10k","best_day",10000],["day25k","best_day",25000],["day50k","best_day",50000],
+      ["mem10","members",10],["mem100","members",100],["mem500","members",500],["mem1k","members",1000],
+      ["mem5k","members",5000],["mem10k","members",10000],["mem50k","members",50000],["mem100k","members",100000]];
+    const list=defs.map(([id,m,n])=>({id,metric:m,n,value:st[m],unlocked:st[m]>=n,
+      pct:Math.min(100,Math.round(st[m]/n*100))}));
+    return {stats:st,list};
+  }
   if(method==="calendar_month"){
     const y=args[0], m=args[1];
     const ndays=new Date(y,m,0).getDate();
@@ -1541,5 +1803,5 @@ function mockDash(){
       stale:{count:1,items:[{name:"Black spiky horns cap",assetId:1005,
         lastSale:dates[10]+"T12:00:00Z",days:40,sales:8,revenue:420}]}},
     highlights:{selling:top[0],grossing:top[4]},top,feed,chart:{dates,series},
-    sourcesSplit:split,newSales:[],dailySummary:null};
+    sourcesSplit:split,newSales:[],dailySummary:null,newAchievements:[]};
 }
