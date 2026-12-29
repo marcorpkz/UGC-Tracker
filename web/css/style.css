@@ -227,6 +227,13 @@ h3{font-size:18px; font-weight:700; margin:0 0 6px}
 .chart-tip .t-row .t-name{color:var(--txt2); flex:1; white-space:nowrap}
 .chart-tip .t-row .t-val{font-weight:700; display:flex; align-items:center; gap:4px}
 .chart-tip .t-row .t-val svg{width:12px; height:12px}
+.chart-tip.pinned{pointer-events:auto; border:1px solid var(--accent)}
+.chart-tip .tip-actions{display:flex; gap:8px; margin-top:8px; padding-top:8px; border-top:1px solid var(--hair)}
+.chart-tip .tip-actions button{display:flex; align-items:center; gap:5px; font-size:11px; font-weight:700;
+  border:none; border-radius:7px; padding:5px 9px; cursor:pointer}
+.chart-tip .tip-share{background:var(--accent); color:#06231A}
+.chart-tip .tip-share svg{width:13px; height:13px}
+.chart-tip .tip-close{background:var(--elev-hi); color:var(--txt2); padding:5px 9px}
 
 /* ---- bottom (table + feed) ---- */
 .bottom{display:grid; grid-template-columns:1.6fr 1fr; gap:14px; align-items:start}

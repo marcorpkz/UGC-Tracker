@@ -15,8 +15,8 @@ const STR = {
     refresh:"Atualizar",update:"Atualizar app",p_today:"Hoje",p_7d:"7 dias",p_30d:"30 dias",
     p_custom:"Personalizado",date_to:"até",date_apply:"Aplicar",
     chart_title:"Receita por dia",sales_title:"Vendas por dia",m_robux:"Robux",m_sales:"Vendas",
-    chart_hint:"passe o mouse nos pontos · role p/ dar zoom, arraste p/ mover · duplo clique numa legenda isola o item",
-    chart_reset:"Resetar zoom",
+    chart_hint:"role p/ zoom · arraste p/ mover · clique num ponto p/ fixar e compartilhar · duplo clique numa legenda isola",
+    chart_reset:"Resetar zoom",share_day:"Compartilhar dia",day_share_help:"Imagem com o desempenho do dia selecionado.",
     range_all:"Tudo",g_day:"Dia",g_week:"Semana",g_month:"Mês",week_of:"Semana de {d}",
     top_title:"Itens mais vendidos",item_col:"Item",col_type:"Tipo",
     col_category:"Categoria",col_created:"Criado",col_sales_h:"Vendas",col_revenue_h:"Receita",
@@ -83,8 +83,8 @@ const STR = {
     refresh:"Refresh",update:"Update app",p_today:"Today",p_7d:"7 days",p_30d:"30 days",
     p_custom:"Custom",date_to:"to",date_apply:"Apply",
     chart_title:"Revenue per day",sales_title:"Sales per day",m_robux:"Robux",m_sales:"Sales",
-    chart_hint:"hover the points · scroll to zoom, drag to pan · double-click a legend to isolate the item",
-    chart_reset:"Reset zoom",
+    chart_hint:"scroll to zoom · drag to pan · click a point to pin & share · double-click a legend to isolate",
+    chart_reset:"Reset zoom",share_day:"Share day",day_share_help:"An image with the selected day's performance.",
     range_all:"All",g_day:"Day",g_week:"Week",g_month:"Month",week_of:"Week of {d}",
     top_title:"Top selling items",item_col:"Item",col_type:"Type",col_category:"Category",
     col_created:"Created",col_sales_h:"Sales",col_revenue_h:"Revenue",feed_title:"Recent sales",
@@ -229,6 +229,7 @@ let chartView = null;     // {labels, heads, series} já agrupado
 let chartObj = null;
 let hiddenSeries = new Set();
 let lastData = null;
+let pinnedIdx = null;     // ponto fixado no grafico (tooltip travado ao clicar)
 let detailChart = null, detailMetric = "robux", detailData = null;
 
 /* =============================== temas ==================================== */
@@ -452,6 +453,7 @@ function monthLabel(key){
 function bucketize(data, gran){
   if(gran==="day"){
     return {labels:data.dates.map(fmtDay), heads:data.dates.map(fmtDate),
+      dates:data.dates.slice(),
       series:data.series.map(s=>({name:s.name,isTotal:s.isTotal,
         values:s.values.slice(), counts:(s.counts||[]).slice()}))};
   }
@@ -513,9 +515,9 @@ function buildChart(){
       interaction:{mode:"index", intersect:false},
       plugins:{ legend:{display:false}, tooltip:{enabled:false, external:externalTip},
         zoom:{
-          pan:{ enabled:true, mode:"x", onPanComplete:updateZoomReset },
+          pan:{ enabled:true, mode:"x", onPanComplete:afterChartNav },
           zoom:{ wheel:{enabled:true, speed:0.08}, pinch:{enabled:false}, drag:{enabled:false},
-                 mode:"x", onZoomComplete:updateZoomReset },
+                 mode:"x", onZoomComplete:afterChartNav },
           limits:{ x:{ minRange: 2 } }
         } },
       scales:{
@@ -544,16 +546,16 @@ function updateZoomReset(ctx){
    entao fazemos na mao via chartObj.pan() (a API funciona sem Hammer) */
 function wireChartPan(){
   const cv=$("#chart"); if(!cv) return;
-  let panning=false, lastX=0, moved=false;
+  let panning=false, lastX=0, moved=false, downX=0, downY=0;
   cv.addEventListener("mousedown", e=>{
     if(e.button!==0 || !chartObj) return;
-    panning=true; moved=false; lastX=e.clientX; cv.style.cursor="grabbing";
+    panning=true; moved=false; lastX=downX=e.clientX; downY=e.clientY; cv.style.cursor="grabbing";
   });
   window.addEventListener("mousemove", e=>{
     if(!panning || !chartObj) return;
-    const dx=e.clientX-lastX;
-    if(dx===0) return;
-    lastX=e.clientX; moved=true;
+    const dx=e.clientX-lastX; if(dx===0) return;
+    lastX=e.clientX;
+    if(Math.abs(e.clientX-downX)>4 || Math.abs(e.clientY-downY)>4){ moved=true; unpinTip(); }
     if(chartObj.pan) chartObj.pan({x:dx}, undefined, "default");
   });
   window.addEventListener("mouseup", ()=>{
@@ -561,13 +563,18 @@ function wireChartPan(){
     panning=false; cv.style.cursor="";
     if(moved) updateZoomReset();
   });
+  cv.addEventListener("click", e=>{
+    if(moved){ moved=false; return; }            // foi arrasto (pan), nao clique
+    if(!chartObj) return;
+    const els=chartObj.getElementsAtEventForMode(e,"index",{intersect:false},true);
+    if(!els.length){ if(pinnedIdx!=null) unpinTip(); return; }
+    const idx=els[0].index;
+    if(pinnedIdx===idx) unpinTip(); else pinTip(idx);
+  });
 }
 
-function externalTip(ctx){
-  const tip=$("#chartTip"); const m=ctx.tooltip;
-  if(!m || m.opacity===0 || !chartView){ tip.classList.add("hidden"); return; }
-  const idx=m.dataPoints?.[0]?.dataIndex;
-  if(idx==null){ tip.classList.add("hidden"); return; }
+/* monta o HTML interno do tooltip (linhas das series); com acoes quando fixado */
+function tipInner(idx, pinned){
   const field = chartMetric==="sales" ? "counts" : "values";
   const icon = chartMetric==="sales" ? "" : cur();
   const useMoney = chartMetric!=="sales";
@@ -579,14 +586,58 @@ function externalTip(ctx){
       <span class="t-name">${s.name.length>26?s.name.slice(0,25)+"…":s.name}</span>
       <span class="t-val">${icon}${useMoney?cmoney(s[field][idx]):fmt(s[field][idx])}</span></div>`;
   });
-  tip.innerHTML=`<div class="t-date">${chartView.heads[idx]}</div>${rows}`;
-  const wrap=$(".chart-wrap").getBoundingClientRect();
-  let x=m.caretX+16;
-  if(x+tip.offsetWidth>wrap.width-8) x=m.caretX-16-tip.offsetWidth;
-  tip.style.left=Math.max(8,x)+"px";
-  tip.style.top=Math.max(6,m.caretY-10)+"px";
-  tip.classList.remove("hidden");
+  let html=`<div class="t-date">${chartView.heads[idx]}</div>${rows}`;
+  if(pinned){
+    const canShare = chartGran==="day" && chartView.dates && chartView.dates[idx];
+    html += `<div class="tip-actions">`
+      + (canShare?`<button class="tip-share">${ICO_SHARE} ${t("share_day")}</button>`:"")
+      + `<button class="tip-close" title="${t("d_close")}">✕</button></div>`;
+  }
+  return html;
 }
+/* posiciona o tooltip perto de (caretX,caretY), virando p/ esquerda perto da borda direita */
+function placeTip(tip, caretX, caretY){
+  const wrap=$(".chart-wrap").getBoundingClientRect();
+  const tw=tip.offsetWidth;
+  let x=caretX+16;
+  if(x+tw>wrap.width-8) x=caretX-16-tw;           // vira p/ esquerda
+  x=Math.max(8, Math.min(x, wrap.width-8-tw));     // garante que cabe
+  tip.style.left=x+"px";
+  tip.style.top=Math.max(6, caretY-10)+"px";
+}
+function externalTip(ctx){
+  if(pinnedIdx!=null) return;                      // fixado: ignora o hover
+  const tip=$("#chartTip"); const m=ctx.tooltip;
+  if(!m || m.opacity===0 || !chartView){ tip.classList.add("hidden"); return; }
+  const idx=m.dataPoints?.[0]?.dataIndex;
+  if(idx==null){ tip.classList.add("hidden"); return; }
+  tip.innerHTML=tipInner(idx,false);
+  tip.classList.remove("hidden","pinned");         // mostrar ANTES de medir a largura (senao offsetWidth=0 e o corte volta)
+  placeTip(tip, m.caretX, m.caretY);
+}
+/* fixa o tooltip num ponto (continua aberto ao tirar o mouse) */
+function pinTip(idx){
+  if(!chartObj || !chartView) return;
+  let pt=null;
+  for(let di=0; di<chartObj.data.datasets.length; di++){
+    const mt=chartObj.getDatasetMeta(di);
+    if(!mt.hidden && mt.data && mt.data[idx]){ pt=mt.data[idx]; break; }
+  }
+  if(!pt) return;
+  pinnedIdx=idx;
+  const tip=$("#chartTip");
+  tip.innerHTML=tipInner(idx,true);
+  tip.classList.remove("hidden"); tip.classList.add("pinned");
+  placeTip(tip, pt.x, pt.y);
+  const sb=tip.querySelector(".tip-share"); if(sb) sb.onclick=()=>openDayShare(idx);
+  const cb=tip.querySelector(".tip-close"); if(cb) cb.onclick=()=>unpinTip();
+}
+function unpinTip(){
+  pinnedIdx=null;
+  const tip=$("#chartTip"); if(tip){ tip.classList.add("hidden"); tip.classList.remove("pinned"); }
+}
+/* chamado apos zoom/pan: atualiza o botao de reset e solta o ponto fixado */
+function afterChartNav(ctx){ updateZoomReset(ctx); unpinTip(); }
 
 function renderLegend(){
   const box=$("#legend"); box.innerHTML="";
@@ -627,7 +678,7 @@ function showLoading(){
 }
 
 function applyDashboard(d){
-  lastData=d; chartFull=d.chart; hiddenSeries=new Set();
+  lastData=d; chartFull=d.chart; hiddenSeries=new Set(); unpinTip();
   renderKpis(d.kpis); renderHighlights(d.highlights); renderMetrics(d.metrics);
   renderSourcesSplit(d.sourcesSplit);
   renderTable(d.top); renderFeed(d.feed);
@@ -1078,6 +1129,73 @@ async function openCalShare(){
   await drawCalCard($("#shareCanvas"), calData);
   openModal("#shareModal");
 }
+
+/* compartilhar o desempenho de um dia (a partir de um ponto do grafico, so no modo Dia) */
+async function openDayShare(idx){
+  if(chartGran!=="day" || !chartView || !chartView.dates) return;
+  const iso=chartView.dates[idx]; if(!iso) return;
+  const [y,mo,dy]=iso.split("-").map(Number);
+  const d=await api("calendar_day", y, mo, dy);
+  if(!d || d.error){ toast(t("share_title"), t("share_no_data")); return; }
+  d.year=y; d.month=mo; d.day=dy;
+  $("#shareHelp").textContent=t("day_share_help");
+  await drawDayCard($("#shareCanvas"), d);
+  openModal("#shareModal");
+}
+async function drawDayCard(cv, d){
+  const W=1080,H=1080,P=84; cv.width=W; cv.height=H;
+  const x=cv.getContext("2d");
+  const ac=(getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())||"#2FC896";
+  cardBase(x,W,H,ac);
+  const rbx=CUR!=="brl";
+  // data abaixo da marca (dia da semana + DD/MM/AAAA)
+  const wd=(STR[LANG].cal_wdfull||[])[new Date(d.year,d.month-1,d.day).getDay()]||"";
+  const pad=n=>String(n).padStart(2,"0");
+  x.textAlign="left"; x.fillStyle=ac; x.font=`800 38px ${FFAM}`;
+  x.fillText(`${wd}, ${pad(d.day)}/${pad(d.month)}/${d.year}`.toUpperCase(), 84, 182);
+  // hero: receita do dia
+  x.textAlign="center"; x.font=`700 32px ${FFAM}`; x.fillStyle="#8B929B";
+  x.fillText((rbx?t("sc_revenue"):t("sc_revenue")+" (R$)").toUpperCase(), W/2, 268);
+  x.font=`800 112px ${FFAM}`; x.fillStyle="#F3F5F7"; x.fillText(cardAmount(d.revenue), W/2, 372);
+  if(rbx){ x.font=`700 36px ${FFAM}`; x.fillStyle=ac; x.fillText("Robux", W/2, 420); }
+  // tiles: vendas, itens
+  const tiles=[{v:fmt(d.sales),l:t("sc_sales")},{v:fmt(d.itemCount),l:t("sc_items")}];
+  const ty=468,th=132,gap=28,tw=(W-P*2-gap)/2;
+  tiles.forEach((tl,i)=>{ const tx=P+i*(tw+gap);
+    x.fillStyle="#13161B"; rrect(x,tx,ty,tw,th,22); x.fill();
+    x.strokeStyle="#242A32"; x.lineWidth=2; rrect(x,tx,ty,tw,th,22); x.stroke();
+    x.textAlign="center"; x.font=`800 48px ${FFAM}`; x.fillStyle="#F3F5F7"; x.fillText(tl.v,tx+tw/2,ty+74);
+    x.font=`700 23px ${FFAM}`; x.fillStyle="#8B929B"; x.fillText(tl.l.toUpperCase(),tx+tw/2,ty+112);
+  });
+  // lista dos itens do dia (ate 5)
+  const items=(d.items||[]).slice(0,5);
+  const ly0=ty+th+36, rh=62, rgap=12;
+  const rbxI=rbx?await svgImg(ROBUX_SVG,ac,30):null;
+  items.forEach((it,i)=>{
+    const ry=ly0+i*(rh+rgap), midY=ry+rh/2;
+    x.fillStyle="#13161B"; rrect(x,P,ry,W-P*2,rh,16); x.fill();
+    x.strokeStyle="#242A32"; x.lineWidth=2; rrect(x,P,ry,W-P*2,rh,16); x.stroke();
+    // cluster da direita: receita (+ icone Robux) e, antes, o "Nx"
+    let rx=W-P-26;
+    if(rbxI){ x.drawImage(rbxI, rx-30, midY-15, 30, 30); rx-=30+6; }
+    const rev=cardAmount(it.revenue);
+    x.textAlign="right"; x.fillStyle=ac; x.font=`800 28px ${FFAM}`; x.fillText(rev, rx, midY+10);
+    rx-=x.measureText(rev).width+18;
+    const sx=`${it.sales}×`;
+    x.fillStyle="#8B929B"; x.font=`600 23px ${FFAM}`; x.fillText(sx, rx, midY+9);
+    rx-=x.measureText(sx).width+18;
+    // nome (esquerda, truncado ate rx)
+    x.textAlign="left"; x.fillStyle="#F3F5F7"; x.font=`700 28px ${FFAM}`;
+    let nm=it.name||"—"; const maxw=rx-(P+26)-10;
+    while(x.measureText(nm).width>maxw && nm.length>2) nm=nm.slice(0,-1);
+    if(nm!==(it.name||"—")) nm=nm.replace(/…?$/,"")+"…";
+    x.fillText(nm, P+26, midY+10);
+  });
+  if(!items.length){
+    x.textAlign="center"; x.fillStyle="#6B727B"; x.font=`600 30px ${FFAM}`;
+    x.fillText(t("cal_no_sales"), W/2, ly0+70);
+  }
+}
 async function saveShareCard(){
   const data=$("#shareCanvas").toDataURL("image/png");
   const r=await api("save_card_png", data);
@@ -1524,6 +1642,7 @@ function wire(){
     const b=e.target.closest("button"); if(!b)return;
     chartRange=parseInt(b.dataset.range);
     document.querySelectorAll("#rangeSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    unpinTip();
     if(chartObj){ chartObj.destroy(); chartObj=null; }
     if(chartFull) buildChart();
     updateZoomReset();
@@ -1532,6 +1651,7 @@ function wire(){
     const b=e.target.closest("button"); if(!b)return;
     chartGran=b.dataset.gran;
     document.querySelectorAll("#granSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    unpinTip();
     if(chartObj){ chartObj.destroy(); chartObj=null; }
     if(chartFull) buildChart();
     updateZoomReset();
@@ -1540,6 +1660,7 @@ function wire(){
     const b=e.target.closest("button"); if(!b)return;
     chartMetric=b.dataset.metric;
     document.querySelectorAll("#metricSeg button").forEach(x=>x.classList.toggle("active",x===b));
+    unpinTip();
     if(chartFull) buildChart();
   });
   const crst=$("#chartReset");
