@@ -62,6 +62,9 @@ class Api:
     def set_currency(self, value):
         return core.set_currency(value)
 
+    def set_ui_pref(self, key, value):
+        return core.set_ui_pref(key, value)
+
     def test_notification(self):
         return core.test_notification()
 

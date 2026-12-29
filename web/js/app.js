@@ -1632,7 +1632,7 @@ function applyLang(l){ LANG=(l==="en")?"en":"pt"; applyI18n();
 /* ============================== eventos ================================= */
 /* ---- navegacao entre paginas (sidebar) ---- */
 let curView = "painel";
-function setView(name){
+function setView(name, persist=true){
   curView = name;
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+name));
   document.querySelectorAll(".sb-item[data-view]").forEach(b=>b.classList.toggle("active", b.dataset.view===name));
@@ -1640,6 +1640,7 @@ function setView(name){
   const pt=$("#pageTitle"); if(pt) pt.textContent=t(titles[name]||"nav_overview");
   const sc=$("#scroll"); if(sc) sc.scrollTop=0;
   if(name==="painel" && chartObj && chartObj.resize){ try{ chartObj.resize(); }catch(e){} }
+  if(persist) api("set_ui_pref","last_view",name);   // lembra a pagina entre aberturas
 }
 
 function wire(){
@@ -1648,7 +1649,8 @@ function wire(){
   });
   const col=$("#collapseBtn");
   if(col) col.onclick=()=>{
-    $("#sidebar").classList.toggle("collapsed");
+    const sb=$("#sidebar"); sb.classList.toggle("collapsed");
+    api("set_ui_pref","sidebar_collapsed", sb.classList.contains("collapsed"));  // lembra o estado
     if(chartObj && chartObj.resize) setTimeout(()=>{ try{ chartObj.resize(); }catch(e){} },210);
   };
   $("#periodSeg").addEventListener("click",e=>{
@@ -1834,6 +1836,8 @@ async function start(){
   wire();
   cfg = await api("boot");
   applyLang(cfg.language); applyTheme(cfg.theme); applyCurrency();
+  if(cfg.sidebar_collapsed) $("#sidebar").classList.add("collapsed");
+  setView(cfg.last_view || "painel", false);          // restaura a ultima pagina
   $("#verLabel").textContent = cfg.version || "";
   setActivePeriod(); syncDateRange();
   if(cfg.connected) loadDashboard(); else showDisconnected();
@@ -1869,6 +1873,7 @@ function mockCfg(extra){
     webhook_url:"",has_webhook:false,connected:true,version:"2.0.0",
     active_source:"all",default_source:"",currency:"robux",brl_rate:0.04,
     start_with_windows:false,accent:"",notify_msg:"",sound_file:"",sound_name:"",daily_summary:true,
+    sidebar_collapsed:false,last_view:"painel",
     sources:MOCK_SOURCES,source_colors:MOCK_COLORS,
     user:{all:true,count:MOCK_SOURCES.length}, ...(extra||{})};
 }
@@ -1876,6 +1881,7 @@ function mock(method, args){
   if(method==="boot"||method==="get_settings") return mockCfg();
   if(method==="save_settings") return mockCfg(args[0]||{});
   if(method==="set_active") return {ok:true,active:args[0]};
+  if(method==="set_ui_pref") return {ok:true};
   if(method==="source_preview") return {ok:true,user:{id:1,name:"desnorte",display:"desnorte"},
     userKey:"user:1",userAdded:true,
     groups:[{id:"454",name:"45s",isOwner:true,key:"group:454",added:true},

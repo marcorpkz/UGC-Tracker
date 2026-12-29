@@ -19,7 +19,7 @@ from datetime import datetime, timezone, timedelta, date
 
 import requests
 
-APP_VERSION = "2.24.0"
+APP_VERSION = "2.25.0"
 APP_NAME = "UGC Tracker 45s"
 GITHUB_REPO = "marcorpkz/UGC-Tracker"
 UA = "UGCTracker45s"
@@ -155,6 +155,8 @@ DEFAULT_CONFIG = {
     "toast": True,
     "daily_summary": True,    # notificacao com o resumo do dia que terminou
     "last_summary_date": "",  # ultima data (YYYY-MM-DD) ja resumida; controle interno
+    "sidebar_collapsed": False,  # estado da sidebar (recolhida ou nao)
+    "last_view": "painel",    # ultima pagina aberta (painel/itens/vendas)
     "webhook_url": "",
 }
 
@@ -1996,6 +1998,20 @@ def set_currency(value):
     return {"ok": True, "currency": value}
 
 
+def set_ui_pref(key, value):
+    """Salva uma preferencia de layout: sidebar_collapsed (bool) ou last_view (str)."""
+    key = str(key)
+    if key == "sidebar_collapsed":
+        config["sidebar_collapsed"] = bool(value)
+    elif key == "last_view":
+        v = str(value)
+        config["last_view"] = v if v in ("painel", "itens", "vendas") else "painel"
+    else:
+        return {"ok": False}
+    save_config()
+    return {"ok": True}
+
+
 def set_active(key):
     global _active
     key = str(key or "all")
@@ -2038,6 +2054,8 @@ def safe_config():
         "active_source": _active,
         "default_source": config.get("default_source") or "",
         "currency": config.get("currency") or "robux",
+        "sidebar_collapsed": bool(config.get("sidebar_collapsed", False)),
+        "last_view": config.get("last_view") or "painel",
         "brl_rate": BRL_PER_1K / 1000.0,
         "accent": config.get("accent") or "",
         "daily_summary": bool(config.get("daily_summary", True)),
