@@ -2165,6 +2165,22 @@ def download_update(url, size):
         ":moved",
         wait_ps,                               # espera o AV terminar o scan do exe novo
         "ping 127.0.0.1 -n 2 >nul",            # folga extra
+        # CAUSA RAIZ do "Failed to load Python DLL" (confirmada reproduzindo o erro):
+        # o exe novo e lancado como processo-filho do app antigo (onefile) e HERDA as
+        # variaveis que o bootloader do PyInstaller 6.x usa p/ sinalizar "voce ja e o
+        # estagio-filho, nao extraia": _PYI_PARENT_PROCESS_LEVEL +
+        # _PYI_APPLICATION_HOME_DIR (= pasta _MEI do app ANTIGO, ja APAGADA quando ele
+        # fecha). Com elas setadas, o exe novo PULA a extracao e tenta carregar o
+        # python3XX.dll da pasta velha -> "nao achou o modulo". Limpar TODAS antes de
+        # relancar forca a extracao normal (por isso o dia a dia, ambiente limpo, sempre
+        # funcionou). NB: _MEIPASS2 e obsoleto na 6.x, mantido so por seguranca.
+        'set "_PYI_PARENT_PROCESS_LEVEL="',
+        'set "_PYI_APPLICATION_HOME_DIR="',
+        'set "_PYI_ARCHIVE_FILE="',
+        'set "_PYI_ONEFILE_PARENT_PID="',
+        'set "_PYI_SPLASH_IPC="',
+        'set "_MEIPASS2="',
+        'set "_MEIPASS="',
         f'start "" "{cur}"',
         'del "%~f0"',
     ]
