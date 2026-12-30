@@ -78,6 +78,10 @@ const STR = {
     m_fee:"taxa Roblox",m_keep:"você fica com {p}%",m_best:"Melhor dia",
     m_best_empty:"sem vendas no período",m_stale:"Itens parados",
     m_stale_sub:"sem vender há 30+ dias",m_stale_none:"nenhum",
+    kp_available:"Saldo disponível",kp_pending:"A liberar",kp_total:"Total",kp_equiv:"Equivale a",
+    kp_pct_total:"Do total",kp_net:"Receita líquida",kp_gross:"Receita bruta",kp_fee:"Taxa Roblox",
+    kp_vs_prev:"vs. período anterior",kp_best_day:"Melhor dia",kp_total_sales:"Total de vendas",
+    kp_diff_items:"Itens diferentes",kp_stale:"Parados (30+ dias)",kp_hint:"Clique num card para ver mais",
     err_cookie:"Cookie inválido ou expirado",err_group:"Sem acesso ao grupo (precisa de permissão)",
     err_network:"Sem conexão",err_nogroup:"Defina o ID do grupo nas configurações"},
   en:{tagline:"Track your item sales in real time",not_connected:"Connect account",
@@ -147,6 +151,10 @@ const STR = {
     m_fee:"Roblox fee",m_keep:"you keep {p}%",m_best:"Best day",
     m_best_empty:"no sales in range",m_stale:"Stalled items",
     m_stale_sub:"no sales in 30+ days",m_stale_none:"none",
+    kp_available:"Available",kp_pending:"Pending",kp_total:"Total",kp_equiv:"Equivalent",
+    kp_pct_total:"Of total",kp_net:"Net revenue",kp_gross:"Gross revenue",kp_fee:"Roblox fee",
+    kp_vs_prev:"vs. previous",kp_best_day:"Best day",kp_total_sales:"Total sales",
+    kp_diff_items:"Distinct items",kp_stale:"Idle (30+ days)",kp_hint:"Click a card to see more",
     err_cookie:"Invalid or expired cookie",err_group:"No access to group (needs permission)",
     err_network:"No connection",err_nogroup:"Set the group ID in settings"}
 };
@@ -346,12 +354,89 @@ function renderKpis(k){
     const dv = (k && def.delta!=null) ? k[def.delta] : null;
     card.innerHTML =
       `<div class="chip-ico"><svg viewBox="0 0 16 16" fill="currentColor"><path d="${KPI_ICO[def.cat]}"/></svg></div>
+       <div class="kpi-more"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M3.646 6.146a.5.5 0 0 1 .708 0L8 9.793l3.646-3.647a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 0-.708z"></path></svg></div>
        <div class="cap">${t(def.cap).replace("Robux", CUR==="brl"?"R$":"Robux")}</div>
        <div class="val">${def.rbx?cur():""}<span>${val}</span></div>
        <div class="sub">${dv!=null?deltaChip(dv):""}<span>${t(def.note)}</span></div>`;
+    card.onclick=()=>toggleKpiPop(def.cat, card);
     row.appendChild(card);
   }
 }
+
+/* ===== popover de detalhe ao clicar num KPI ===== */
+let kpiPopCat=null;
+const KPI_POP_COLOR={saldo:"var(--accent)",liberar:"var(--warn)",receita:"#2FD0C8",vendas:"var(--blue)",itens:"#B57BF0"};
+const KPI_POP_TITLE={saldo:"kpi_balance",liberar:"kpi_pending",receita:"kpi_revenue",vendas:"kpi_sales",itens:"kpi_items"};
+function escHtml(s){return String(s==null?"":s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
+function kpRow(l,v){return `<div class="kp-row"><span class="kp-l">${l}</span><span class="kp-v">${v}</span></div>`;}
+function kpStack(l,v){return `<div class="kp-row stack"><span class="kp-l">${l}</span><span class="kp-v">${v}</span></div>`;}
+function rbxToBRL(rbx){return "R$ "+((rbx||0)*BRL_RATE).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function otherCur(rbx){return CUR==="brl" ? (fmt(rbx||0)+" Robux") : rbxToBRL(rbx);}
+function kpiPopHtml(cat){
+  const d=lastData; if(!d) return "";
+  const k=d.kpis||{}, m=d.metrics||{}, h=d.highlights||{};
+  const rb=v=>cur()+cmoney(v||0);
+  if(cat==="saldo"){
+    const tot=(k.balance||0)+(k.pending||0);
+    return kpRow(t("kp_available"),rb(k.balance))+kpRow(t("kp_pending"),rb(k.pending))
+      +kpRow(t("kp_total"),rb(tot))+kpRow(t("kp_equiv"),otherCur(tot));
+  }
+  if(cat==="liberar"){
+    const tot=(k.balance||0)+(k.pending||0), pct=tot>0?Math.round((k.pending||0)/tot*100):0;
+    return kpRow(t("kp_pending"),rb(k.pending))+kpRow(t("kp_equiv"),otherCur(k.pending))
+      +kpRow(t("kp_available"),rb(k.balance))+kpRow(t("kp_pct_total"),pct+"%");
+  }
+  if(cat==="receita"){
+    const b=m.bestDay;
+    return kpRow(t("kp_net"),rb(k.revenue))+kpRow(t("kp_gross"),rb(m.gross))+kpRow(t("kp_fee"),rb(m.fee))
+      +(k.dRevenue!=null?kpRow(t("kp_vs_prev"),deltaChip(k.dRevenue)):"")
+      +(b?kpRow(t("kp_best_day"),fmtDay(b.date)+" · "+rb(b.revenue)):"");
+  }
+  if(cat==="vendas"){
+    const b=m.bestDay;
+    return kpRow(t("kp_total_sales"),fmt(k.sales))+kpRow(t("m_ticket"),rb(m.avg))
+      +(b?kpRow(t("kp_best_day"),fmtDay(b.date)+" · "+fmt(b.sales)+" "+t("sales_word")):"")
+      +(k.dSales!=null?kpRow(t("kp_vs_prev"),deltaChip(k.dSales)):"")
+      +kpRow(t("kp_diff_items"),fmt(k.items));
+  }
+  if(cat==="itens"){
+    const st=m.stale||{count:0}, s=h.selling, g=h.grossing;
+    return kpStack(t("kp_diff_items"),fmt(k.items))
+      +(s?kpStack(t("top_selling"),escHtml(s.name)+" · "+fmt(s.sales)):"")
+      +(g?kpStack(t("top_grossing"),escHtml(g.name)):"")
+      +kpStack(t("kp_stale"),fmt(st.count));
+  }
+  return "";
+}
+function ensureKpiPop(){
+  let p=$("#kpiPop");
+  if(!p){ p=el("div","kpi-pop hidden"); p.id="kpiPop"; document.body.appendChild(p); }
+  return p;
+}
+function openKpiPop(cat,cardEl){
+  const p=ensureKpiPop();
+  p.style.setProperty("--c", KPI_POP_COLOR[cat]||"var(--accent)");
+  const ttl=t(KPI_POP_TITLE[cat]||"kpi_balance").replace("Robux", CUR==="brl"?"R$":"Robux");
+  p.innerHTML=`<div class="kp-head"><span class="kp-ico"><svg viewBox="0 0 16 16" fill="currentColor"><path d="${KPI_ICO[cat]}"/></svg></span><span class="kp-title">${ttl}</span></div><div class="kp-body">${kpiPopHtml(cat)}</div>`;
+  p.classList.remove("hidden");
+  p.style.animation="none"; void p.offsetWidth; p.style.animation="";   // reinicia a animação mesmo ao trocar de card
+  const r=cardEl.getBoundingClientRect(), pw=Math.max(p.offsetWidth,240), ph=p.offsetHeight;
+  const vw=window.innerWidth, vh=window.innerHeight;
+  let left=r.left; if(left+pw>vw-10) left=vw-10-pw; if(left<10) left=10;
+  let top=r.bottom+8; if(top+ph>vh-10) top=r.top-8-ph; if(top<10) top=10;
+  p.style.left=left+"px"; p.style.top=top+"px";
+  kpiPopCat=cat;
+  setTimeout(()=>document.addEventListener("click",kpiPopOutside),0);
+  document.addEventListener("keydown",kpiPopEsc);
+  const sc=$("#scroll"); if(sc) sc.addEventListener("scroll",closeKpiPop,{once:true});
+}
+function closeKpiPop(){
+  const p=$("#kpiPop"); if(p) p.classList.add("hidden"); kpiPopCat=null;
+  document.removeEventListener("click",kpiPopOutside); document.removeEventListener("keydown",kpiPopEsc);
+}
+function kpiPopOutside(e){ if(!e.target.closest("#kpiPop") && !e.target.closest(".kpi")) closeKpiPop(); }
+function kpiPopEsc(e){ if(e.key==="Escape") closeKpiPop(); }
+function toggleKpiPop(cat,cardEl){ if(kpiPopCat===cat){ closeKpiPop(); } else { closeKpiPop(); openKpiPop(cat,cardEl); } }
 
 /* =========================== destaques =================================== */
 function thumbHtml(url, cls){
@@ -625,8 +710,10 @@ function externalTip(ctx){
   if(!m || m.opacity===0 || !chartView){ tip.classList.add("hidden"); return; }
   const idx=m.dataPoints?.[0]?.dataIndex;
   if(idx==null){ tip.classList.add("hidden"); return; }
+  const wasHidden=tip.classList.contains("hidden");   // so anima quando aparece do nada (nao a cada movimento)
   tip.innerHTML=tipInner(idx,false);
   tip.classList.remove("hidden","pinned");         // mostrar ANTES de medir a largura (senao offsetWidth=0 e o corte volta)
+  if(wasHidden){ tip.style.animation="none"; void tip.offsetWidth; tip.style.animation="tipIn .16s ease"; }
   placeTip(tip, m.caretX, m.caretY);
 }
 /* fixa o tooltip num ponto (continua aberto ao tirar o mouse) */
@@ -770,9 +857,9 @@ async function loadCalendar(){
 }
 function calShift(delta){
   let m=calM-1+delta, y=calY+Math.floor((calM-1+delta)/12);
-  m=((m%12)+12)%12; calM=m+1; calY=y; loadCalendar();
+  m=((m%12)+12)%12; calM=m+1; calY=y; calDir=delta; loadCalendar();
 }
-let calData=null;
+let calData=null, calDir=0;
 function renderCalendar(d){
   if(!d || d.error) return;
   calData=d;
@@ -809,7 +896,10 @@ function renderCalendar(d){
       +`<span class="cal-dnum">${day}</span>`
       +(info?`<span class="cal-dval">${cur()}${cmoney(info.revenue)}</span>`:"")+`</div>`);
   }
-  $("#calGrid").innerHTML=cells.join("");
+  const cg=$("#calGrid"); cg.innerHTML=cells.join("");
+  cg.style.animation="none"; void cg.offsetWidth;                         // reinicia a anim
+  cg.style.animation=(calDir<0?"calGridL":calDir>0?"calGridR":"calGridIn")+" .28s ease";
+  calDir=0;
   $("#calDay").classList.add("hidden");       // fecha o detalhe ao trocar de mês
   $("#calFoot").innerHTML=
     `<span class="cal-streak cur">${ICO.flame} ${t("cal_streak_cur")}: <b>${d.currentStreak} ${t("cal_dword")}</b></span>`
@@ -838,6 +928,7 @@ function renderCalDay(d){
     +(items?`<div class="cday-items">${items}</div>`
       :`<div class="cday-empty">${t("cal_no_sales")}</div>`);
   box.classList.remove("hidden");
+  box.style.animation="none"; void box.offsetWidth; box.style.animation="";   // reinicia a anim mesmo trocando de dia
 }
 
 async function loadDashboard(alert=false, refetch=true){
@@ -1268,6 +1359,7 @@ function renderAchGrid(){
     if(a.unlocked) card.onclick=()=>openAchShare(a);
     grid.appendChild(card);
   });
+  grid.style.animation="none"; void grid.offsetWidth; grid.style.animation="achGridIn .26s ease";  // transicao ao trocar categoria
 }
 function notifyAchievements(list){
   const host=$("#toastHost"); if(!host) return;
@@ -1387,7 +1479,16 @@ async function selectSource(key){
 
 /* ============================== modais ================================== */
 function openModal(id){ $(id).classList.remove("hidden"); }
-function closeModal(id){ $(id).classList.add("hidden"); }
+function closeModal(id){
+  const bd=$(id); if(!bd || bd.classList.contains("hidden")) return;
+  const card=bd.querySelector(".modal");
+  bd.classList.add("closing");
+  let done=false;
+  const finish=()=>{ if(done) return; done=true; bd.classList.remove("closing"); bd.classList.add("hidden"); };
+  if(card){ const h=e=>{ if(e.target!==card) return; card.removeEventListener("animationend",h); finish(); };
+    card.addEventListener("animationend",h); setTimeout(finish,240); }
+  else finish();
+}
 
 /* ---- detalhe do item ---- */
 function statTile(cap, valHtml){
@@ -1447,7 +1548,7 @@ async function openItemDetail(assetId){
 }
 function closeDetail(){
   closeModal("#detailModal");
-  if(detailChart){ detailChart.destroy(); detailChart=null; }
+  setTimeout(()=>{ if(detailChart){ detailChart.destroy(); detailChart=null; } }, 200);  // destroi o chart so depois da anim de saida
 }
 
 /* ---- adicionar fonte ---- */
@@ -1659,11 +1760,18 @@ function setView(name, persist=true){
   const titles={painel:"nav_overview", itens:"nav_items", vendas:"nav_sales"};
   const pt=$("#pageTitle"); if(pt) pt.textContent=t(titles[name]||"nav_overview");
   const sc=$("#scroll"); if(sc) sc.scrollTop=0;
+  const av=$("#view-"+name); if(av){ av.style.animation="none"; void av.offsetWidth; av.style.animation="viewIn .26s ease"; }  // transicao ao trocar de pagina
   if(name==="painel" && chartObj && chartObj.resize){ try{ chartObj.resize(); }catch(e){} }
   if(persist) api("set_ui_pref","last_view",name);   // lembra a pagina entre aberturas
 }
 
 function wire(){
+  // fechar ao clicar fora (Adicionar fonte fica de fora: fluxo de colagem do cookie)
+  [["detailModal",closeDetail],["calendarModal",null],["compareModal",null],["achModal",null],["shareModal",null],
+   ["settingsModal",()=>{ applyTheme(cfg.theme, cfg.accent||""); closeModal("#settingsModal"); }]].forEach(([id,fn])=>{
+    const b=$("#"+id);
+    if(b) b.addEventListener("mousedown", e=>{ if(e.target===b){ fn?fn():closeModal("#"+id); } });
+  });
   document.querySelectorAll(".sb-item[data-view]").forEach(b=>{
     b.onclick=()=>setView(b.dataset.view);
   });
