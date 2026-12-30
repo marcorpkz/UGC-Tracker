@@ -321,22 +321,32 @@ function applyI18n(){
 }
 
 /* =============================== KPIs ===================================== */
+// ícones (16x16) por categoria de KPI — carteira / relógio / gráfico / sacola / caixa
+const KPI_ICO = {
+  saldo:"M12.136.326A1.5 1.5 0 0 1 14 1.78V3h.5A1.5 1.5 0 0 1 16 4.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 0 13.5v-9a1.5 1.5 0 0 1 1.432-1.499L12.136.326zM5.562 3H13V1.78a.5.5 0 0 0-.621-.484L5.562 3zM1.5 4a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-13z",
+  liberar:"M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71V3.5zM8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0z",
+  receita:"M0 0h1v15h15v1H0V0zm14.817 3.113a.5.5 0 0 1 .07.704l-4.5 5.5a.5.5 0 0 1-.74.037L7.06 6.767l-3.656 5.027a.5.5 0 0 1-.808-.588l4-5.5a.5.5 0 0 1 .758-.06l2.609 2.61 4.15-5.073a.5.5 0 0 1 .704-.07z",
+  vendas:"M8 1a2.5 2.5 0 0 1 2.5 2.5V4h-5v-.5A2.5 2.5 0 0 1 8 1zm3.5 3v-.5a3.5 3.5 0 1 0-7 0V4H1v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4h-3.5zM2 5h12v9a1 1 0 0 0 1 1H3a1 1 0 0 1-1-1V5z",
+  itens:"M7.443.184a1.5 1.5 0 0 1 1.114 0l7.129 2.852A.5.5 0 0 1 16 3.5v8.662a1 1 0 0 1-.629.928l-7.185 2.874a.5.5 0 0 1-.372 0L.63 13.09a1 1 0 0 1-.63-.928V3.5a.5.5 0 0 1 .314-.464L7.443.184zM8.186 1.113 1.846 3.5 8 5.961 14.154 3.5 8.186 1.113zM15 4.239l-6.5 2.6v7.923l6.5-2.6V4.24zM7.5 14.762V6.838L1 4.239v7.923l6.5 2.6z"
+};
 const KPIS = [
-  {key:"balance", cap:"kpi_balance", note:"funds_note", green:true, rbx:true, delta:null},
-  {key:"pending", cap:"kpi_pending", note:"net_note", green:false, rbx:true, delta:null},
-  {key:"revenue", cap:"kpi_revenue", note:"vs_prev", green:false, rbx:true, delta:"dRevenue"},
-  {key:"sales", cap:"kpi_sales", note:"vs_prev", green:false, rbx:false, delta:"dSales"},
-  {key:"items", cap:"kpi_items", note:"vs_prev", green:false, rbx:false, delta:null},
+  {key:"balance", cap:"kpi_balance", note:"funds_note", cat:"saldo",   rbx:true,  delta:null},
+  {key:"pending", cap:"kpi_pending", note:"net_note",  cat:"liberar", rbx:true,  delta:null},
+  {key:"revenue", cap:"kpi_revenue", note:"vs_prev",   cat:"receita", rbx:true,  delta:"dRevenue"},
+  {key:"sales",   cap:"kpi_sales",   note:"vs_prev",   cat:"vendas",  rbx:false, delta:"dSales"},
+  {key:"items",   cap:"kpi_items",   note:"vs_prev",   cat:"itens",   rbx:false, delta:null},
 ];
 function renderKpis(k){
   const row=$("#kpiRow"); row.innerHTML="";
   for(const def of KPIS){
-    const card=el("div","kpi"+(def.green?" green":""));
+    const card=el("div","kpi");
+    card.dataset.cat=def.cat;
     const val = k ? (def.key==="balance" && k.balance==null ? "—"
       : (def.rbx?cmoney(k[def.key]):fmt(k[def.key]))) : "—";
     const dv = (k && def.delta!=null) ? k[def.delta] : null;
     card.innerHTML =
-      `<div class="cap">${t(def.cap).replace("Robux", CUR==="brl"?"R$":"Robux")}</div>
+      `<div class="chip-ico"><svg viewBox="0 0 16 16" fill="currentColor"><path d="${KPI_ICO[def.cat]}"/></svg></div>
+       <div class="cap">${t(def.cap).replace("Robux", CUR==="brl"?"R$":"Robux")}</div>
        <div class="val">${def.rbx?cur():""}<span>${val}</span></div>
        <div class="sub">${dv!=null?deltaChip(dv):""}<span>${t(def.note)}</span></div>`;
     row.appendChild(card);
