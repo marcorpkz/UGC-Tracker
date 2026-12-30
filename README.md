@@ -27,13 +27,14 @@ alert on every new sale.
 **Dashboard**
 - **Refresh whenever you want** — a refresh button plus auto-refresh every X minutes.
 - **Period KPIs** — balance, pending balance, net revenue (Robux), sales and items sold, each
-  compared to the previous period. Switch between **Today**, **7 days**, **30 days**, **All** or a
-  **custom date range**.
+  compared to the previous period, and **clickable** for a detailed breakdown. Switch between
+  **Today**, **7 days**, **30 days**, **All** or a **custom date range**.
 - **Highlights & metrics** — top-selling and top-grossing item, average price, gross revenue with
   the Roblox fee and your keep %, your best day, and a heads-up on items that stalled (no sales in 30+ days).
 - **Revenue chart** — multi-series (total + your top items) with a hover tooltip. Toggle between
-  **Robux** and **sales**, group by **Day / Week / Month**, pick **7d / 14d / 30d / All**, and
-  double-click a legend to isolate one item.
+  **Robux** and **sales**, group by **Day / Week / Month**, pick **7d / 14d / 30d / All**,
+  **scroll to zoom**, **drag to pan**, **click a point to pin & share** it, and double-click a
+  legend to isolate one item.
 - **Top items** — ranked by revenue, with the thumbnail, sales count and change vs. the previous period.
 - **Recent sales** — a live feed with the item thumbnail, buyer, time and whether it's still pending.
 
@@ -61,6 +62,11 @@ alert on every new sale.
 - Make it yours: **custom accent color**, **custom notification message** (`{item}` / `{amount}`) and
   your own **notification sound** (`.wav`).
 
+**Interface**
+- A clean **dark interface** with a **collapsible sidebar** (Dashboard, Items and Sales pages, plus
+  Calendar and Achievements), **click-to-expand KPI cards** and smooth animations throughout. Pick
+  from **several themes / accent colors**.
+
 **More**
 - **Real pending balance** straight from your Revenue summary — the same number Roblox shows.
 - **Export CSV**, **start with Windows**, **English / Português**, and **one-click auto-update**.
@@ -69,13 +75,17 @@ alert on every new sale.
 
 <div align="center">
 
-**Revenue chart** — total plus your top items, with a hover tooltip, Robux/sales toggle and day/week/month grouping.
+**Revenue chart** — total plus your top items, with a hover tooltip, Robux/sales toggle, day/week/month grouping, scroll-to-zoom, drag-to-pan and click-to-pin.
 
 <img src="docs/screenshots/02-chart.jpg" width="880" alt="Revenue chart with tooltip">
 
-**Top items & recent sales** — ranking with thumbnails and a live sales feed.
+**Items** — every item ranked by revenue, with type, category, sales and change vs. the previous period.
 
-<img src="docs/screenshots/03-table-feed.jpg" width="880" alt="Top items and recent sales">
+<img src="docs/screenshots/03-table-feed.jpg" width="880" alt="Items ranked by revenue">
+
+**Recent sales** — a live feed with the buyer, time and pending status, plus CSV export.
+
+<img src="docs/screenshots/08-feed.jpg" width="880" alt="Recent sales feed">
 
 **Earnings calendar** — what you made each day, best day, streaks, and a shareable month card.
 
@@ -175,12 +185,13 @@ ranking, calendário de ganhos, conquistas, cartões para compartilhar e aviso a
 
 - **Atualiza quando você quiser** — botão de atualizar e atualização automática a cada X minutos.
 - **Indicadores do período** — saldo, saldo a liberar, receita líquida (Robux), vendas e itens
-  vendidos, comparando com o período anterior. **Hoje**, **7 dias**, **30 dias**, **Tudo** ou
-  **período personalizado**.
+  vendidos, comparando com o período anterior e **clicáveis** para abrir os detalhes. **Hoje**,
+  **7 dias**, **30 dias**, **Tudo** ou **período personalizado**.
 - **Destaques e métricas** — item mais vendido e que mais fatura, preço médio, receita bruta com a
   taxa do Roblox e o quanto você fica, melhor dia e aviso de itens parados (30+ dias sem venda).
-- **Gráfico de receita** — multi-série (total + itens top), com tooltip, alternância **Robux/Vendas**
-  e agrupamento por **Dia / Semana / Mês**; duplo clique na legenda isola o item.
+- **Gráfico de receita** — multi-série (total + itens top), com tooltip, alternância **Robux/Vendas**,
+  agrupamento por **Dia / Semana / Mês**, **zoom com o scroll**, **arrastar pra navegar** e **clicar
+  num ponto pra fixar e compartilhar**; duplo clique na legenda isola o item.
 - **Itens mais vendidos** e **feed de vendas recentes** com imagem, comprador e horário.
 - **Várias fontes** — sua conta e os grupos que você gerencia juntos ou separados, cada um com cor,
   divisão por fonte e **Robux ⇄ R$**.
@@ -190,6 +201,8 @@ ranking, calendário de ganhos, conquistas, cartões para compartilhar e aviso a
 - **Cartão compartilhável** — as stats do período viram uma imagem 1080×1080 pra salvar ou copiar.
 - **Avisos a cada venda** (tela, som e **webhook do Discord**), **resumo diário**, **cor de destaque**,
   **mensagem** e **som** de notificação personalizados.
+- **Interface escura** com **sidebar recolhível** (páginas Painel, Itens e Vendas + Calendário e
+  Conquistas), **cards de KPI clicáveis** e animações suaves; vários **temas / cores de destaque**.
 - **Saldo a liberar real**, **Exportar CSV**, **abrir com o Windows**, **PT/EN** e **auto-update**.
 
 ### Como conectar
